@@ -1,93 +1,165 @@
 # Topic 3
 
+So far, this is an API which allows creation and deletion of an account for everyone.  
+**An account is linked to an email address, which has to be stated during the registration. Every other interaction requiring authorization expects an email linked to the user.**  
+It has no further features yet, except that an account has a first name and last name.  
+See _Documentation_ to learn how to use it and make sure you have got everything required for proper functionality in _Prerequisites_.
 
+## 1. Prerequisites
 
-## Getting started
+- Docker Desktop to make it work
+- Postman to easily interact with it
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## 2. Documentation
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+### 2.1 Preface
+A user can control the application by interacting with the environment file. 
+It is located in ``/3.1/configs``.  
+Fields are self-explanatory, but it is worth noting that ``POSTGRES_HOST`` and ``POSTGRES_DBNAME`` must be specified, otherwise the application will not proceed further than initialisation stage.  
+For every other field, the default values (if not specified otherwise) are:
+- ``POSTGRES_PORT: 5432`` - also default for postgres
+- ``POSTGRES_USER: postgres`` - also default for postgres
+- ``POSTGRES_PASSWORD: password`` _(because there must be non-nil password)_*
+- ``POSTGRES_SSLMODE: disabled``
+- ``POSTGRES_TIMEZONE: UTC`` - also default for postgres
 
-## Add your files
+*_If trust mode was used, like in dev stages, there could be no password and no username at all_
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
+#### 2.1.1 Password requirements
 
+``"password"``: must be at least 8 symbols long, no longer than 32. Must contain:
+- At least one lowercase latin letter
+- At least one uppercase latin letter
+- At least one digit
+- At least one special character (``!#$%&()*./:;?@_-``)
+- No characters outside the categories above.
+
+#### 2.1.2 Authorization
+This API requires Basic Auth for some methods. Username is user's email address.
+**Status codes**:
+- ``401``: incorrect password
+- ``404``: user not found
+- ``500``: something went wrong on the back-end.
+
+_Both 500 and every other further status code might be a status code sent not by the authorization handler,
+but by the actual handler for user's request_.
+
+### 2.2 API
+
+Single supported path: ``/users``. Status code ``401`` (Unauthorized) might appear if some requests are not made correctly.
+
+``CRUD`` operations supported at this path:
+
+#### POST
+
+**Want** JSON: ``{"email": "value", "password": "value", "first_name": "value", "last_name": "value"}``  
+**Input requirements**:
+- ``"email"``: ``string`` must not be empty, must adhere to RFC 5322
+- ``"password"``: ``string`` required, see [2.1.1](#211-password-requirements) for requirements.
+- ``"first_name"``, ``"last_name"``: ``string`` must not be empty, only latin letters, no longer than 16 symbols
+
+Example request:
 ```
-cd existing_repo
-git remote add origin https://git.foxminded.ua/foxstudent107347/3.git
-git branch -M main
-git push -uf origin main
+curl --location --request POST 'localhost:8080/users'
+--header 'Content-Type: application/json'
+--data '{
+ "email": "user@example.com",
+ "password": "Pa55word!",
+ "first_name": "John",
+ "last_name": "Doe"
+}'
 ```
 
-## Integrate with your tools
+**Status codes and return values**:
+- ``201``: successfully created a user. field ``"id"`` will specify the ``id`` ``uint`` of the newly-made user.
+Example response: ``{"id": 1}``
+- ``400``: invalid input values, field ``"message"`` ``string`` will specify the details.  
+Example response: ``{"message": "email: not a valid email address"}``
+- ``409``: a conflict in the system if there is a user with the same email address already. Field ``"message"`` ``string`` will specify the ``id`` of the conflicting record.  
+Example response: ``{"message": "user user@example.com already exists: id=1"}``
+- ``500``: something went wrong on the back-end.
 
-- [ ] [Set up project integrations](https://git.foxminded.ua/foxstudent107347/3/-/settings/integrations)
+#### GET
+This GET request supports pagination, so accepts query parameters page and limit, where ``/users?page=1&limit=10``
+are actually the default values, so they will be set to this if none are provided to overwrite them.  
+``page`` has to be a ``uint > 1`` and ``limit`` must be ``uint`` in the interval ``[1,50]``.  
+Example request:
+```
+curl --location --request GET 'localhost:8080/users'
+```
 
-## Collaborate with your team
+**Status codes and return values**:
+- ``200``: OK. An array with struct entries ``id uint, first_name string, last_name string`` will be outputted to the user.
+Example response:
+```
+{
+  [  
+     {
+      "id": 1, "first_name": "John", "last_name": "Doe"
+     },
+     { 
+       "id": 2, "first_name": "Jane", "last_name": "Smith"
+     }
+  ]
+}
+```
+- ``400``: query parameters which are not ignored (``page, limit``) do not meet the format specified in the documentation.  
+Example response: ``{"message": "page param must be greater than zero"}``
+- ``500``: something went wrong on the back-end.
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+#### GET ``/users/:id``
+This get request expects a ``uint > 1`` id of an existing user.
 
-## Test and Deploy
+Example request:
+```
+curl --location --request GET 'localhost:8080/users/1'
+```
 
-Use the built-in continuous integration in GitLab.
+**Status codes and return values**:
+- ``200``: OK. Fields ``id uint, first_name string, last_name string`` of the respective user will be returned.  
+Example response: ``{"id": 1, "first_name": "John", "last_name": "Doe"}``
+- ``400``: if ``id`` parameter does not meet the requirements described above.  
+Example response: ``{"message": "id must be of type uint"}``
+- ``404``: no user associated with ``id`` was found.
+- ``500``: something went wrong on the back-end.
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+#### PATCH
+**Requires [Basic Auth](#212-authorization)**  
+**Want** JSON: ``{"password": "value", "first_name": "value", "last_name": "value"}``  
+**Input requirements**:  
+Every value should not be left empty only if the user is willing to change that value. This request will return an error if every value is left empty.
+- ``"password"``: ``string`` **[Requirements](#211-password-requirements)**
+- ``"first_name", "last_name"``: ``string`` only latin letters, no longer than 16 symbols
 
-***
+Example request:
+```
+curl --location --request PATCH 'localhost:8080/users' 
+--header 'Content-Type: application/json' 
+--header 'Authorization: Basic dXNlckBleGFtcGxlLmNvbTpQYTU1d29yZCE=' 
+--data '{
+"first_name": "",
+"last_name": "Oswald",
+"password": "NewPa55!"
+}'
+```
 
-# Editing this README
+**Status codes and return values**:
+- ``200``: updates were successfully applied. field ``"message"`` ``string`` will specify the changes made
+Example response: ``{"message": "updated user 1: first_name: Harvey --> Dan"}``
+- ``400``: invalid input values, field ``"message"`` ``string`` will specify the details.  
+Example response: ``{"message": "all fields cannot be empty"}``
+- ``500``: something went wrong on the back-end.
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+#### DELETE
+**Requires [Basic Auth](#212-authorization)**    
+No input is expected. User related to the email used for authorization will be deleted.
 
-## Suggestions for a good README
+Example request:
+```
+curl --location --request DELETE 'localhost:8080/users'
+--header 'Authorization: Basic dXNlckBleGFtcGxlLmNvbTpQYTU1d29yZCE=' 
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+**Status codes and return values**:
+- ``200``: user was deleted
+- ``500``: something went wrong on the back-end.

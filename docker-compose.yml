@@ -1,0 +1,38 @@
+services:
+  postgres:
+    container_name: db_deployed
+    env_file: "./3.1/configs/.env"
+    image: postgres:latest
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DBNAME:-main}
+      POSTGRES_TIMEZONE: ${POSTGRES_TIMEZONE:-UTC}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - inner_network
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432" # default postgres port inside <- specified by .env for outside
+
+  go_app:
+    container_name: server_deployed
+    env_file: "./3.1/configs/.env"
+    depends_on:
+      - postgres
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command:
+      - /my-go-app
+    networks:
+      - inner_network
+    ports:
+      - "${PORT:-8080}:${PORT:-8080}"
+
+networks:
+  inner_network:
+
+volumes:
+  postgres_data:
