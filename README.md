@@ -1,8 +1,11 @@
 # Topic 3
 
-So far, this is an API which allows creation and deletion of an account for everyone.  
-**An account is linked to an email address, which has to be stated during the registration. Every other interaction requiring authorization expects an email linked to the user.**  
-It has no further features yet, except that an account has a first name and last name.  
+This is an API which allows users to create, update, review and delete accounts.  
+Every user is assigned a role ``user``, which allows the owner of an account to interact with their account.  
+``admin``'s and ``moderator``'s are present in the system, and only ``admin``'s are unlimited in their capabilities thus far.  
+More precisely, admins are allowed to do the same to every user regardless of their ``role`` the same as they can with their own account.  
+**``User`` is created using an email address, then assigned an ``id``. This ``id`` is key to every other interaction with the API afterward.**   
+The API has little customisation thus far except for every ``user`` having a **first name and a last name**.   
 See _Documentation_ to learn how to use it and make sure you have got everything required for proper functionality in _Prerequisites_.
 
 ## 1. Prerequisites
@@ -14,8 +17,8 @@ See _Documentation_ to learn how to use it and make sure you have got everything
 
 ### 2.1 Preface
 A user can control the application by interacting with the environment file. 
-It is located in ``/3.1/configs``.  
-Fields are self-explanatory, but it is worth noting that ``POSTGRES_HOST`` and ``POSTGRES_DBNAME`` must be specified, otherwise the application will not proceed further than initialisation stage.  
+It is located in ``3/configs``.  
+Fields are self-explanatory, but it is worth noting that ``POSTGRES_HOST``, ``POSTGRES_DBNAME`` and ``SECRET`` must be specified, otherwise the application will not proceed further than initialisation stage.  
 For every other field, the default values (if not specified otherwise) are:
 - ``POSTGRES_PORT: 5432`` - also default for postgres
 - ``POSTGRES_USER: postgres`` - also default for postgres
@@ -23,7 +26,10 @@ For every other field, the default values (if not specified otherwise) are:
 - ``POSTGRES_SSLMODE: disabled``
 - ``POSTGRES_TIMEZONE: UTC`` - also default for postgres
 
-*_If trust mode was used, like in dev stages, there could be no password and no username at all_
+``SECRET`` is an important field, because it will be used for mostly all authorization in the API as it will serve as a signature for ``JSON Web Tokens``.  
+**A user is expected to set it to something secure.**
+
+*_If trust mode was used, like in dev stages, there could be no password at all_
 
 #### 2.1.1 Password requirements
 
@@ -35,14 +41,17 @@ For every other field, the default values (if not specified otherwise) are:
 - No characters outside the categories above.
 
 #### 2.1.2 Authorization
-This API requires Basic Auth for some methods. Username is user's email address.
+The primary source for access is endpoint ``users/login``, which requires ``Basic Auth``:  
+Username is user's email address.
 **Status codes**:
 - ``401``: incorrect password
 - ``404``: user not found
 - ``500``: something went wrong on the back-end.
 
-_Both 500 and every other further status code might be a status code sent not by the authorization handler,
-but by the actual handler for user's request_.
+``users/login``, if nothing goes wrong, will return a ``JWT`` with a 24-hour lifespan with ``200 (OK)`` status code. If something goes wrong, expect a ``500`` status code.  
+This token must then be used to authorize the user to any protected endpoint.  
+An example of how a token might look like: ``eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6ImpvaG5kb2UiLCJyb2xlIjoiYWRtaW4iLCJleHAiOjE2Mzg0MjIwMDAsImlhdCI6MTYzODQxODQwMH0._NJL5NjJKM4uVCaTZDE5ZoXzG8R1HekgNi7AdJP4LQA``  
+**Each request requiring authorization must have a ``'Authorization: Bearer <your_jwt_token>'`` header with ``JWT``, otherwise a ``400`` status code will be returned.**
 
 ### 2.2 API
 
@@ -89,16 +98,16 @@ curl --location --request GET 'localhost:8080/users'
 ```
 
 **Status codes and return values**:
-- ``200``: OK. An array with struct entries ``id uint, first_name string, last_name string`` will be outputted to the user.
+- ``200``: OK. An array with struct entries ``id uint, first_name string, last_name string, role string`` will be outputted to the user.
 Example response:
 ```
 {
   [  
      {
-      "id": 1, "first_name": "John", "last_name": "Doe"
+      "id": 1, "first_name": "John", "last_name": "Doe", "role": "user"
      },
      { 
-       "id": 2, "first_name": "Jane", "last_name": "Smith"
+       "id": 2, "first_name": "Jane", "last_name": "Smith", "role": "moderator"
      }
   ]
 }
@@ -116,28 +125,30 @@ curl --location --request GET 'localhost:8080/users/1'
 ```
 
 **Status codes and return values**:
-- ``200``: OK. Fields ``id uint, first_name string, last_name string`` of the respective user will be returned.  
-Example response: ``{"id": 1, "first_name": "John", "last_name": "Doe"}``
+- ``200``: OK. Fields ``id uint, first_name string, last_name string, role string`` of the respective user will be returned.  
+Example response: ``{"id": 1, "first_name": "John", "last_name": "Doe", "role": "admin"}``
 - ``400``: if ``id`` parameter does not meet the requirements described above.  
 Example response: ``{"message": "id must be of type uint"}``
 - ``404``: no user associated with ``id`` was found.
 - ``500``: something went wrong on the back-end.
 
 #### PATCH
-**Requires [Basic Auth](#212-authorization)**  
-**Want** JSON: ``{"password": "value", "first_name": "value", "last_name": "value"}``  
+**Requires [Authorization](#212-authorization); Make sure to read about the limitations for different roles [Intro](#topic-3)**  
+**Want** JSON: ``{"id": value, "password": "value", "first_name": "value", "last_name": "value", "role": ""}``  
 **Input requirements**:  
 Every value should not be left empty only if the user is willing to change that value. This request will return an error if every value is left empty.
+- ``"id"``: ``uint``
 - ``"password"``: ``string`` **[Requirements](#211-password-requirements)**
 - ``"first_name", "last_name"``: ``string`` only latin letters, no longer than 16 symbols
+- ``"role"``: ``string`` should be equal to either of these: ``user || moderator || admin``
 
 Example request:
 ```
 curl --location --request PATCH 'localhost:8080/users' 
 --header 'Content-Type: application/json' 
---header 'Authorization: Basic dXNlckBleGFtcGxlLmNvbTpQYTU1d29yZCE=' 
+--header 'Authorization: Bearer <your_jwt_token>' 
 --data '{
-"first_name": "",
+"id": 1,
 "last_name": "Oswald",
 "password": "NewPa55!"
 }'
@@ -148,18 +159,27 @@ curl --location --request PATCH 'localhost:8080/users'
 Example response: ``{"message": "updated user 1: first_name: Harvey --> Dan"}``
 - ``400``: invalid input values, field ``"message"`` ``string`` will specify the details.  
 Example response: ``{"message": "all fields cannot be empty"}``
+- ``401``: insufficient privileges to perform an update.
+- ``404``: user not found
 - ``500``: something went wrong on the back-end.
 
 #### DELETE
-**Requires [Basic Auth](#212-authorization)**    
-No input is expected. User related to the email used for authorization will be deleted.
+**Requires [Authorization](#212-authorization); Make sure to read about the limitations for different roles [Intro](#topic-3)**  
+**Want** JSON: ``{"id": value}``  
+**Input requirements**:  
+``id: uint``
 
 Example request:
 ```
 curl --location --request DELETE 'localhost:8080/users'
---header 'Authorization: Basic dXNlckBleGFtcGxlLmNvbTpQYTU1d29yZCE=' 
+--header 'Authorization: Bearer <your_jwt_token>' 
+--header 'Content-Type: application/json'
+--data '{"id": 1}'
 ```
 
 **Status codes and return values**:
 - ``200``: user was deleted
+- ``400``: ``jwt`` missing or invalid, ``id`` is invalid, or incorrect request body
+- ``401``: insufficient privileges
+- ``404``: user not found
 - ``500``: something went wrong on the back-end.

@@ -1,7 +1,7 @@
 services:
   postgres:
     container_name: db_deployed
-    env_file: "./3.1/configs/.env"
+    env_file: "configs/.env"
     image: postgres:latest
     restart: always
     environment:
@@ -18,7 +18,7 @@ services:
 
   go_app:
     container_name: server_deployed
-    env_file: "./3.1/configs/.env"
+    env_file: "configs/.env"
     depends_on:
       - postgres
     build:
