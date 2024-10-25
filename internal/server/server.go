@@ -31,6 +31,8 @@ func (srv *server) setRoutes(h *handlers.MyHandler) {
 	userGroup.GET("/:id", h.GetUserById())
 	userGroup.PATCH("", h.UpdateUser(), jwt.MyMiddleware)
 	userGroup.DELETE("", h.DeleteUser(), jwt.MyMiddleware)
+	userGroup.PUT("/:id/vote", h.VoteUser(), jwt.MyMiddleware)
+	userGroup.DELETE("/:id/vote", h.WithdrawVote(), jwt.MyMiddleware)
 }
 
 func Run(ctx context.Context, h *handlers.MyHandler, port string) {

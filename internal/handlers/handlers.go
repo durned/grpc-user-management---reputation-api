@@ -249,3 +249,86 @@ func (h *MyHandler) DeleteUser() echo.HandlerFunc {
 		return models.ErrUnauthorized
 	}
 }
+
+func (h *MyHandler) VoteUser() echo.HandlerFunc {
+	return func(c echo.Context) error {
+		// param
+		var (
+			userId uint64
+			err    error
+		)
+		if !(len(c.Param("id")) > 0) {
+			return echo.NewHTTPError(http.StatusBadRequest, "empty path field")
+		}
+
+		if userId, err = strconv.ParseUint(c.Param("id"), 10, 64); err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, "id must be of type uint")
+		}
+
+		// body
+		var req models.VoteReq
+		if err = c.Bind(&req); err != nil {
+			return models.ErrInvalidBody
+		}
+
+		if err = sanitize.Validate.Struct(req); err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, err)
+		}
+
+		token, ok := c.Get("user").(*jwt.Token)
+		if !ok {
+			return echo.NewHTTPError(http.StatusBadRequest, "jwt token missing or invalid")
+		}
+		claims, ok := token.Claims.(*myjwt.CustomClaims) // by default claims is of type `jwt.MapClaims`
+		if !ok {
+			logger.Custom.Error("failed jwt claim cast")
+			return models.ErrBackend
+		}
+
+		if userId == uint64(claims.Id) {
+			return echo.NewHTTPError(http.StatusForbidden, "you cannot vote for yourself")
+		}
+
+		if err = h.db.VoteUser(uint(userId), req.Vote, claims.Id); err != nil {
+			return err
+		}
+
+		return c.NoContent(http.StatusAccepted)
+	}
+}
+
+func (h *MyHandler) WithdrawVote() echo.HandlerFunc {
+	return func(c echo.Context) error {
+		var (
+			userId uint64
+			err    error
+		)
+		if !(len(c.Param("id")) > 0) {
+			return echo.NewHTTPError(http.StatusBadRequest, "empty path field")
+		}
+
+		if userId, err = strconv.ParseUint(c.Param("id"), 10, 64); err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, "id must be of type uint")
+		}
+
+		token, ok := c.Get("user").(*jwt.Token)
+		if !ok {
+			return echo.NewHTTPError(http.StatusBadRequest, "jwt token missing or invalid")
+		}
+		claims, ok := token.Claims.(*myjwt.CustomClaims) // by default claims is of type `jwt.MapClaims`
+		if !ok {
+			logger.Custom.Error("failed jwt claim cast")
+			return models.ErrBackend
+		}
+
+		if userId == uint64(claims.Id) {
+			return echo.NewHTTPError(http.StatusForbidden, "you cannot withdraw votes for your profile")
+		}
+
+		if err = h.db.WithdrawVote(uint(userId), claims.Id); err != nil {
+			return err
+		}
+
+		return c.NoContent(http.StatusOK)
+	}
+}

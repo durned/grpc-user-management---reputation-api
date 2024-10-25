@@ -79,55 +79,57 @@ func ValidateRegisterReq(req *models.RegisterReq) error {
 			return models.ErrBackend
 		}
 
-		var errString string
+		var parts []string
 		for _, err := range err.(validator.ValidationErrors) {
 			switch err.StructField() {
 			case "Email":
-				errString += "email: "
 				switch err.Tag() {
 				case "required":
-					errString += requiredTagErrStr
+					parts = append(parts, "email: "+requiredTagErrStr)
 				case "email":
-					errString += "not a valid email address"
+					if req.Email != "" {
+						parts = append(parts, "email: not a valid email address")
+					}
 				}
 			case "Password":
-				errString += "password: "
 				switch err.Tag() {
 				case "required":
-					errString += "required field; "
+					parts = append(parts, "password: "+requiredTagErrStr)
 				case "my-passwords":
-					var passConstraints []string
-					temp := RegExpFails(req.Password)
-					for i := range temp {
-						passConstraints = append(passConstraints, temp[i]+"; ")
+					if req.Password != "" {
+						parts = append(parts, "password: "+strings.Join(RegExpFails(req.Password), ","))
 					}
-					errString += strings.Join(passConstraints, ", ")
 				}
 			case "FirstName":
-				errString += "first_name: "
 				switch err.Tag() {
 				case "required":
-					errString += requiredTagErrStr
-				case "alpha":
-					errString += alphaTagErrStr
+					parts = append(parts, "first_name: "+requiredTagErrStr)
 				case "max":
-					errString += maxTagErrStr
+					if req.FirstName != "" {
+						parts = append(parts, "first_name: "+maxTagErrStr)
+					}
+				case "alpha":
+					if req.FirstName != "" {
+						parts = append(parts, "first_name: "+alphaTagErrStr)
+					}
 				}
 			case "LastName":
-				errString += "last_name: "
 				switch err.Tag() {
 				case "required":
-					errString += requiredTagErrStr
-				case "alpha":
-					errString += alphaTagErrStr
+					parts = append(parts, "last_name: "+requiredTagErrStr)
 				case "max":
-					errString += maxTagErrStr
+					if req.FirstName != "" {
+						parts = append(parts, "last_name: "+maxTagErrStr)
+					}
+				case "alpha":
+					if req.FirstName != "" {
+						parts = append(parts, "last_name: "+alphaTagErrStr)
+					}
 				}
 			}
-			errString += "; "
 		}
 
-		return echo.NewHTTPError(http.StatusBadRequest, errString)
+		return echo.NewHTTPError(http.StatusBadRequest, strings.Join(parts, "; "))
 	}
 
 	return nil
@@ -138,77 +140,61 @@ func ValidateUpdateReq(req *models.UpdateReq) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "all fields cannot be empty")
 	}
 
-	err := Validate.Struct(req)
-	if err != nil {
+	if err := Validate.Struct(req); err != nil {
 		var invalidValidationError *validator.InvalidValidationError
 		if errors.As(err, &invalidValidationError) {
 			logger.Custom.Error(err.Error())
 			return models.ErrBackend
 		}
 
-		var errString string
+		var parts []string
 		for _, err := range err.(validator.ValidationErrors) {
 			switch err.StructField() {
 			case "Id":
-				errString += "id: required field;"
+				parts = append(parts, "id: cannot be zero")
 			case "Password":
 				if req.Password == "" {
 					break
 				}
-				errString += "password: "
-				switch err.Tag() {
-				case "my-passwords":
-					var passConstraints []string
-					temp := RegExpFails(req.Password)
-					for i := range temp {
-						passConstraints = append(passConstraints, temp[i]+"; ")
-					}
-					errString += strings.Join(passConstraints, ", ")
-				}
-				errString += "; "
+
+				parts = append(parts, "password: "+strings.Join(RegExpFails(req.Password), ","))
 			case "FirstName":
 				if req.FirstName == "" {
 					break
 				}
-				errString += "first_name: "
+
 				switch err.Tag() {
-				case "alpha":
-					errString += alphaTagErrStr
 				case "max":
-					errString += maxTagErrStr
+					parts = append(parts, "first_name: "+maxTagErrStr)
+				case "alpha":
+					parts = append(parts, "first_name: "+alphaTagErrStr)
 				}
-				errString += "; "
 			case "LastName":
 				if req.LastName == "" {
 					break
 				}
-				errString += "last_name: "
+
 				switch err.Tag() {
-				case "alpha":
-					errString += alphaTagErrStr
 				case "max":
-					errString += maxTagErrStr
+					parts = append(parts, "last_name: "+maxTagErrStr)
+				case "alpha":
+					parts = append(parts, "last_name: "+alphaTagErrStr)
 				}
-				errString += "; "
 			case "Role":
 				if req.Role == "" {
 					break
 				}
-				errString += "role: "
-				switch err.Tag() {
-				case "required":
-					errString += requiredTagErrStr
-				case "roles":
-					errString += "invalid role"
-				}
+				parts = append(parts, "role: invalid role")
 			}
 		}
 
-		if !(len(errString) > 0) {
+		// Since some fields will result in an error
+		// even if allowed to be left empty
+		if !(len(parts) > 0) {
 			return nil
 		}
 
-		return echo.NewHTTPError(http.StatusBadRequest, errString)
+		return echo.NewHTTPError(http.StatusBadRequest, strings.Join(parts, "; "))
 	}
 
 	return nil
