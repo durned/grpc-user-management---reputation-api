@@ -30,17 +30,6 @@ func (db *MyDB) VoteUser(uid uint, vote int, voterId uint) error {
 		}
 	}()
 
-	// checking only existing votes would allow for creation-deletion spam
-	var lastUpd time.Time
-	if err = tx.QueryRow(`SELECT MAX(updated_at) FROM user_votes WHERE voter_id = $1;`, voterId).Scan(&lastUpd); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		logger.Custom.Error(fmt.Sprintf("could not execute a query in user_votes: %v", err))
-		return models.ErrBackend
-	} else if err == nil {
-		if !(time.Now().UTC().Sub(lastUpd) > time.Minute) {
-			return echo.ErrTooManyRequests
-		}
-	} // the only other option is that there are no rows yet
-
 	// voter exists, but the same cannot be said for the one getting voted
 	var exiUser bool
 	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL);`, uid).Scan(&exiUser); err != nil {
@@ -51,6 +40,16 @@ func (db *MyDB) VoteUser(uid uint, vote int, voterId uint) error {
 	if !exiUser {
 		return echo.NewHTTPError(http.StatusNotFound, "target of the vote does not exist")
 	}
+
+	var lastUpd time.Time
+	if err = tx.QueryRow(`SELECT MAX(updated_at) FROM user_votes WHERE voter_id = $1;`, voterId).Scan(&lastUpd); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		logger.Custom.Error(fmt.Sprintf("could not execute a query in user_votes: %v", err))
+		return models.ErrBackend
+	} else if err == nil {
+		if !(time.Now().UTC().Sub(lastUpd) > time.Minute) {
+			return echo.ErrTooManyRequests
+		}
+	} // the only other option is that there are no rows yet
 
 	// vote existence check
 	var exiVote bool
@@ -98,7 +97,7 @@ func (db *MyDB) WithdrawVote(uid uint, voterId uint) error {
 
 	// vote existence check
 	var exiVote bool
-	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM user_votes WHERE user_id = $1 AND voter_id = $2 AND deleted_at IS NULL);`, uid, voterId).Scan(&exiVote); err != nil {
+	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM user_votes WHERE user_id = $1 AND voter_id = $2);`, uid, voterId).Scan(&exiVote); err != nil {
 		logger.Custom.Error(fmt.Sprintf("error checking row existence in users table: %v", err))
 		return models.ErrBackend
 	}
@@ -107,7 +106,7 @@ func (db *MyDB) WithdrawVote(uid uint, voterId uint) error {
 		return echo.NewHTTPError(http.StatusNotFound, "you have not voted for this user")
 	}
 
-	if _, err = tx.Exec(`UPDATE user_votes SET deleted_at = NOW() WHERE user_id = $1 AND voter_id = $2;`, uid, voterId); err != nil {
+	if _, err = tx.Exec(`DELETE FROM user_votes WHERE user_id = $1 AND voter_id = $2;`, uid, voterId); err != nil {
 		logger.Custom.Error(fmt.Sprintf("error deleting row from users table: %v", err))
 		return models.ErrBackend
 	}

@@ -148,7 +148,7 @@ func (db *MyDB) GetUserById(id uint64) (*GetUser, error) {
 	}()
 
 	var exiUser bool
-	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL);`, id).Scan(&exiUser); err != nil {
+	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE id = $1);`, id).Scan(&exiUser); err != nil {
 		logger.Custom.Error(fmt.Sprintf("error checking row existence in users table: %v", err))
 		return nil, models.ErrBackend
 	}
@@ -163,7 +163,7 @@ func (db *MyDB) GetUserById(id uint64) (*GetUser, error) {
 		return nil, models.ErrBackend
 	}
 
-	if err = tx.QueryRow(`SELECT COALESCE(SUM(vote), 0) FROM user_votes WHERE user_id = $1 AND deleted_at IS NOT NULL;`, id).Scan(&user.Rating); err != nil {
+	if err = tx.QueryRow(`SELECT COALESCE(SUM(vote), 0) FROM user_votes WHERE user_id = $1;`, id).Scan(&user.Rating); err != nil {
 		logger.Custom.Error(fmt.Sprintf("could not calculate rating in user_votes table: %v", err))
 		return nil, models.ErrBackend
 	}
@@ -200,7 +200,7 @@ ORDER BY id LIMIT $1 OFFSET $2;`
 	}
 
 	for i := range res {
-		if err = tx.QueryRow(`SELECT COALESCE(SUM(vote), 0) FROM user_votes WHERE user_id = $1 AND deleted_at IS NOT NULL;`, res[i].Id).Scan(&res[i].Rating); err != nil {
+		if err = tx.QueryRow(`SELECT COALESCE(SUM(vote), 0) FROM user_votes WHERE user_id = $1;`, res[i].Id).Scan(&res[i].Rating); err != nil {
 			logger.Custom.Error(fmt.Sprintf("could not calculate rating in user_votes table: %v", err))
 			return nil, models.ErrBackend
 		}
@@ -322,6 +322,12 @@ func (db *MyDB) DeleteUser(id uint) error {
 
 	if _, err = tx.Exec(`UPDATE users SET deleted_at = NOW() WHERE id = $1;`, id); err != nil {
 		logger.Custom.Error(fmt.Sprintf("error deleting row from users table: %v", err))
+		return models.ErrBackend
+	}
+
+	// Delete the votes
+	if _, err = tx.Exec(`DELETE FROM user_votes WHERE user_id = $1;`, id); err != nil {
+		logger.Custom.Error(fmt.Sprintf("error deleting rows connected to a user: %v", err))
 		return models.ErrBackend
 	}
 
