@@ -342,7 +342,7 @@ func TestGetUserById(t *testing.T) {
 	e := echo.New()
 	rec := httptest.NewRecorder()
 
-	someProfile := database.GetUser{uint(known), "Lee", "Oswald", "user"}
+	someProfile := database.GetUser{uint(known), "Lee", "Oswald", "user", 10}
 
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
@@ -478,9 +478,9 @@ func TestUpdateUser(t *testing.T) {
 		}
 	})
 
-	// ============================
+	// ==================================
 	// TEST: Moderator Lifting Privileges
-	// ============================
+	// ==================================
 	t.Run("Moderator Lifting Privileges", func(t *testing.T) {
 		payload := `{"id": 1, "role": "admin"}`
 		req := httptest.NewRequest(http.MethodPatch, "/users", strings.NewReader(payload))
@@ -506,9 +506,9 @@ func TestUpdateUser(t *testing.T) {
 		}
 	})
 
-	// ============================
+	// =================================
 	// TEST: Successful User Self Update
-	// ============================
+	// =================================
 	t.Run("User Updates Own Info", func(t *testing.T) {
 		payload := `{"id": 2, "first_name": "Valera"}`
 		req := httptest.NewRequest(http.MethodPatch, "/users", strings.NewReader(payload))
@@ -527,9 +527,9 @@ func TestUpdateUser(t *testing.T) {
 		}
 	})
 
-	// ============================
+	// ===================================
 	// TEST: User Tries to Edit Other User
-	// ============================
+	// ===================================
 	t.Run("User Editing Another User", func(t *testing.T) {
 		payload := `{"id": 1, "first_name": "NewName"}`
 		req := httptest.NewRequest(http.MethodPatch, "/users", strings.NewReader(payload))
@@ -547,9 +547,9 @@ func TestUpdateUser(t *testing.T) {
 		}
 	})
 
-	// ============================
+	// ===================================
 	// TEST: Admin Changes User's Password
-	// ============================
+	// ===================================
 	t.Run("Admin Changing User's Password", func(t *testing.T) {
 		payload := `{"id": 1, "password": "0nlyIknow!"}`
 		req := httptest.NewRequest(http.MethodPatch, "/users", strings.NewReader(payload))
@@ -703,4 +703,201 @@ func TestDeleteUser(t *testing.T) {
 		}
 	})
 
+}
+
+func TestVoteUser(t *testing.T) {
+	var (
+		idNotExists uint = 0
+		idVoter     uint = 1
+		voterToken       = jwt.NewWithClaims(jwt.SigningMethodHS256, &myjwt.CustomClaims{
+			1,
+			models.USER,
+			jwt.RegisteredClaims{
+				ExpiresAt: jwt.NewNumericDate(time.Now().UTC().Add(24 * time.Hour)),
+			},
+		})
+		dbErrCode    = http.StatusNotFound
+		dbErrMessage = "target of the vote does not exist"
+	)
+
+	a := assert.New(t)
+	e := echo.New()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mockDB := database.NewMockMyDatabase(ctrl)
+
+	// as an error return, let's pretend that
+	// the user getting voted for does not exist
+	mockDB.EXPECT().
+		VoteUser(idNotExists, gomock.Any(), idVoter).
+		Return(echo.NewHTTPError(dbErrCode, "target of the vote does not exist")).
+		Times(1)
+	// OK
+	mockDB.EXPECT().
+		VoteUser(gomock.Any(), gomock.Any(), idVoter).
+		Return(nil).
+		Times(1)
+
+	h := NewMyHandler(mockDB)
+
+	// ============================
+	// TEST: Voting for yourself
+	// ============================
+	t.Run("Voting for yourself", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		payload := `{"vote": 1}`
+		req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/users/%d/vote", idVoter), strings.NewReader(payload))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+
+		ctx := e.NewContext(req, rec)
+		ctx.Set("user", voterToken)
+		ctx.SetParamNames("id")
+		ctx.SetParamValues(fmt.Sprintf("%d", idVoter))
+
+		if err := h.VoteUser()(ctx); a.Error(err) {
+			var httpErr *echo.HTTPError
+			a.True(errors.As(err, &httpErr))
+
+			a.Equal(http.StatusForbidden, httpErr.Code)
+			a.Equal("you cannot vote for yourself", httpErr.Message)
+		}
+	})
+
+	// ============================
+	// TEST: User does not exist
+	// ============================
+	t.Run("User does not exist", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		payload := `{"vote": -1}`
+		req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/users/%d/vote", idNotExists), strings.NewReader(payload))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+
+		ctx := e.NewContext(req, rec)
+		ctx.Set("user", voterToken)
+		ctx.SetParamNames("id")
+		ctx.SetParamValues(fmt.Sprintf("%d", idNotExists))
+
+		if err := h.VoteUser()(ctx); a.Error(err) {
+			var httpErr *echo.HTTPError
+			a.True(errors.As(err, &httpErr))
+
+			a.Equal(dbErrCode, httpErr.Code)
+			a.Equal(dbErrMessage, httpErr.Message)
+		}
+	})
+
+	// ============================
+	// TEST: Success
+	// ============================
+	t.Run("Success", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		payload := `{"vote": 1}`
+		req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/users/%d/vote", 2), strings.NewReader(payload))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+
+		ctx := e.NewContext(req, rec)
+		ctx.Set("user", voterToken)
+		ctx.SetParamNames("id")
+		ctx.SetParamValues(fmt.Sprintf("%d", 2))
+
+		a.NoError(h.VoteUser()(ctx))
+		a.Equal(http.StatusAccepted, rec.Code)
+	})
+
+}
+
+func TestWithdrawVote(t *testing.T) {
+	var (
+		idNoVote   uint = 2
+		idVoter    uint = 1
+		voterToken      = jwt.NewWithClaims(jwt.SigningMethodHS256, &myjwt.CustomClaims{
+			1,
+			models.USER,
+			jwt.RegisteredClaims{
+				ExpiresAt: jwt.NewNumericDate(time.Now().UTC().Add(24 * time.Hour)),
+			},
+		})
+		dbErrCode    = http.StatusNotFound
+		dbErrMessage = "you have not voted for this user"
+	)
+
+	a := assert.New(t)
+	e := echo.New()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mockDB := database.NewMockMyDatabase(ctrl)
+
+	// as an error return, let's pretend that
+	// there is no vote to withdraw
+	mockDB.EXPECT().
+		WithdrawVote(idNoVote, idVoter).
+		Return(echo.NewHTTPError(dbErrCode, dbErrMessage)).
+		Times(1)
+	// OK
+	mockDB.EXPECT().
+		WithdrawVote(gomock.Any(), idVoter).
+		Return(nil).
+		Times(1)
+
+	h := NewMyHandler(mockDB)
+
+	// ==================================
+	// TEST: Removing a vote for yourself
+	// ==================================
+	t.Run("Removing a vote for yourself", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/users/%d/vote", idVoter), nil)
+
+		ctx := e.NewContext(req, rec)
+		ctx.Set("user", voterToken)
+		ctx.SetParamNames("id")
+		ctx.SetParamValues(fmt.Sprintf("%d", idVoter))
+
+		if err := h.WithdrawVote()(ctx); a.Error(err) {
+			var httpErr *echo.HTTPError
+			a.True(errors.As(err, &httpErr))
+
+			a.Equal(http.StatusForbidden, httpErr.Code)
+			a.Equal("you cannot withdraw votes for your profile", httpErr.Message)
+		}
+	})
+
+	// ============================
+	// TEST: No vote to remove
+	// ============================
+	t.Run("No vote to remove", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/users/%d/vote", idNoVote), nil)
+
+		ctx := e.NewContext(req, rec)
+		ctx.Set("user", voterToken)
+		ctx.SetParamNames("id")
+		ctx.SetParamValues(fmt.Sprintf("%d", idNoVote))
+
+		if err := h.WithdrawVote()(ctx); a.Error(err) {
+			var httpErr *echo.HTTPError
+			a.True(errors.As(err, &httpErr))
+
+			a.Equal(dbErrCode, httpErr.Code)
+			a.Equal(dbErrMessage, httpErr.Message)
+		}
+	})
+
+	// ============================
+	// TEST: Success
+	// ============================
+	t.Run("Success", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/users/%d/vote", 2), nil)
+
+		ctx := e.NewContext(req, rec)
+		ctx.Set("user", voterToken)
+		ctx.SetParamNames("id")
+		ctx.SetParamValues(fmt.Sprintf("%d", 2))
+
+		a.NoError(h.WithdrawVote()(ctx))
+		a.Equal(http.StatusOK, rec.Code)
+	})
 }

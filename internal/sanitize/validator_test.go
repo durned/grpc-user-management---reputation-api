@@ -67,7 +67,7 @@ func TestValidateRegisterReq(t *testing.T) {
 		a.True(errors.As(err, &httpErr))
 
 		a.Equal(http.StatusBadRequest, httpErr.Code)
-		a.Contains(httpErr.Message, "first_name: only alphabetic chars are allowed; ")
+		a.Contains(httpErr.Message, "first_name: only alphabetic chars are allowed")
 	})
 }
 
@@ -195,13 +195,19 @@ func TestRegExpFails(t *testing.T) {
 		a.Contains(errorsSlice, "digit(s) required")
 	})
 
+	t.Run("Special Characters Required", func(t *testing.T) {
+		noSpecialChar := "ValidPass123"
+		errorsSlice := RegExpFails(noSpecialChar)
+		a.Contains(errorsSlice, "special character(s) required")
+	})
+
 	t.Run("Invalid Characters", func(t *testing.T) {
-		invalidChar := "ValidPass123!$%ффф"
+		invalidChar := "ValidPass123!ффф"
 		errorsSlice := RegExpFails(invalidChar)
 		a.Contains(errorsSlice, "password contains unallowed character(s)")
 	})
 
-	t.Run("Password Too Short", func(t *testing.T) {
+	t.Run("Invalid length", func(t *testing.T) {
 		tooShort := "V1p!"
 		errorsSlice := RegExpFails(tooShort)
 		a.Contains(errorsSlice, "password must be 8-32 chars long")

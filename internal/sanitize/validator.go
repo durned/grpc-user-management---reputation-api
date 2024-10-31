@@ -59,7 +59,7 @@ func ValidatePassword(fl validator.FieldLevel) bool {
 		pass := fl.Field().String()
 		ok, err := regexp2.MustCompile(passwordRegex, 0).MatchString(pass)
 		if err != nil {
-			logger.Custom.Error(fmt.Sprintf("error "))
+			logger.Custom.Error(fmt.Sprintf("regexp2 returned an error"))
 			return false
 		}
 		return ok

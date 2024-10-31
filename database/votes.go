@@ -1,8 +1,6 @@
 package database
 
 import (
-	"database/sql"
-	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -42,18 +40,18 @@ func (db *MyDB) VoteUser(uid uint, vote int, voterId uint) error {
 	}
 
 	var lastUpd time.Time
-	if err = tx.QueryRow(`SELECT MAX(updated_at) FROM user_votes WHERE voter_id = $1;`, voterId).Scan(&lastUpd); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err = tx.QueryRow(`SELECT COALESCE(MAX(updated_at), '1970-01-01 00:00:00') FROM user_votes WHERE voter_id = $1;`, voterId).Scan(&lastUpd); err != nil {
 		logger.Custom.Error(fmt.Sprintf("could not execute a query in user_votes: %v", err))
 		return models.ErrBackend
-	} else if err == nil {
-		if !(time.Now().UTC().Sub(lastUpd) > time.Minute) {
-			return echo.ErrTooManyRequests
-		}
-	} // the only other option is that there are no rows yet
+	}
+
+	if !(time.Now().UTC().Sub(lastUpd) > time.Minute) {
+		return echo.ErrTooManyRequests
+	}
 
 	// vote existence check
 	var exiVote bool
-	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM user_votes WHERE user_id = $1 AND voter_id = $2 AND deleted_at IS NULL);`, uid, voterId).Scan(&exiVote); err != nil {
+	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM user_votes WHERE user_id = $1 AND voter_id = $2);`, uid, voterId).Scan(&exiVote); err != nil {
 		logger.Custom.Error(fmt.Sprintf("error checking row existence in users table: %v", err))
 		return models.ErrBackend
 	}
