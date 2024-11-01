@@ -22,7 +22,9 @@ func (db *MyDB) HashForEmail(email string) (string, error) {
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 
@@ -59,7 +61,9 @@ func (db *MyDB) IdRoleForEmail(email string) (uint, string, error) {
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 
@@ -92,7 +96,9 @@ func (db *MyDB) CreateUser(email string, passwordHash string, fName string, lNam
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 
@@ -143,7 +149,9 @@ func (db *MyDB) GetUserById(id uint64) (*GetUser, error) {
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 
@@ -185,7 +193,9 @@ func (db *MyDB) GetUsers(limit int, offset int) ([]GetUser, error) {
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 
@@ -222,7 +232,9 @@ func (db *MyDB) UpdateUser(id uint, newPassHash string, fName string, lName stri
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 
@@ -305,7 +317,9 @@ func (db *MyDB) DeleteUser(id uint) error {
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 

@@ -1,6 +1,7 @@
 package database
 
 import (
+	"database/sql"
 	"fmt"
 	"net/http"
 	"time"
@@ -24,7 +25,9 @@ func (db *MyDB) VoteUser(uid uint, vote int, voterId uint) error {
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 
@@ -39,36 +42,25 @@ func (db *MyDB) VoteUser(uid uint, vote int, voterId uint) error {
 		return echo.NewHTTPError(http.StatusNotFound, "target of the vote does not exist")
 	}
 
-	var lastUpd time.Time
-	if err = tx.QueryRow(`SELECT COALESCE(MAX(updated_at), '1970-01-01 00:00:00') FROM user_votes WHERE voter_id = $1;`, voterId).Scan(&lastUpd); err != nil {
+	var lastUpd sql.NullTime
+	if err = tx.QueryRow(`SELECT MAX(updated_at) FROM user_votes WHERE voter_id = $1;`, voterId).Scan(&lastUpd); err != nil {
 		logger.Custom.Error(fmt.Sprintf("could not execute a query in user_votes: %v", err))
 		return models.ErrBackend
 	}
 
-	if !(time.Now().UTC().Sub(lastUpd) > time.Minute) {
+	if !lastUpd.Valid {
+		lastUpd.Time = time.Unix(0, 0)
+	}
+
+	if !(time.Now().UTC().Sub(lastUpd.Time) > time.Minute) {
 		return echo.ErrTooManyRequests
 	}
 
-	// vote existence check
-	var exiVote bool
-	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM user_votes WHERE user_id = $1 AND voter_id = $2);`, uid, voterId).Scan(&exiVote); err != nil {
-		logger.Custom.Error(fmt.Sprintf("error checking row existence in users table: %v", err))
-		return models.ErrBackend
-	}
-
-	if exiVote {
-		if _, err = tx.Exec(`UPDATE user_votes SET vote = $1, updated_at = NOW()
-WHERE user_id = $2 AND voter_id = $3;`, vote, uid, voterId); err != nil {
-			logger.Custom.Error(fmt.Sprintf("could not update user_votes: %v", err))
-			return models.ErrBackend
-		}
-
-		return nil
-	}
-
-	if _, err = tx.Exec(`INSERT INTO user_votes (user_id, vote, voter_id)
-VALUES ($1, $2, $3);`, uid, vote, voterId); err != nil {
-		logger.Custom.Error(fmt.Sprintf("could not insert a row into user_votes: %v", err))
+	if _, err = tx.Exec(`INSERT INTO user_votes (user_id, vote, voter_id, created_at, updated_at)
+VALUES ($1, $2, $3, NOW(), NOW())
+ON CONFLICT (user_id, voter_id) 
+DO UPDATE SET vote = EXCLUDED.vote, updated_at = NOW();`, uid, vote, voterId); err != nil {
+		logger.Custom.Error(fmt.Sprintf("could not upsert user_votes: %v", err))
 		return models.ErrBackend
 	}
 
@@ -89,24 +81,26 @@ func (db *MyDB) WithdrawVote(uid uint, voterId uint) error {
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 
-	// vote existence check
-	var exiVote bool
-	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM user_votes WHERE user_id = $1 AND voter_id = $2);`, uid, voterId).Scan(&exiVote); err != nil {
-		logger.Custom.Error(fmt.Sprintf("error checking row existence in users table: %v", err))
-		return models.ErrBackend
-	}
-
-	if !exiVote {
-		return echo.NewHTTPError(http.StatusNotFound, "you have not voted for this user")
-	}
-
-	if _, err = tx.Exec(`DELETE FROM user_votes WHERE user_id = $1 AND voter_id = $2;`, uid, voterId); err != nil {
+	var res sql.Result
+	if res, err = tx.Exec(`DELETE FROM user_votes WHERE user_id = $1 AND voter_id = $2;`, uid, voterId); err != nil {
 		logger.Custom.Error(fmt.Sprintf("error deleting row from users table: %v", err))
 		return models.ErrBackend
+	}
+
+	var num int64
+	if num, err = res.RowsAffected(); err != nil {
+		logger.Custom.Error(fmt.Sprintf("unexpected error occured: %v", err))
+		return models.ErrBackend
+	} else {
+		if num == 0 {
+			return echo.NewHTTPError(http.StatusNotFound, "you have not voted for this user")
+		}
 	}
 
 	if err = tx.Commit(); err != nil {
