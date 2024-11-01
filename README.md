@@ -4,9 +4,10 @@ This is an API which allows users to create, update, review and delete accounts.
 Every user is assigned a role ``user``, which allows the owner of an account to interact with their account.  
 ``admin``'s and ``moderator``'s are present in the system, and only ``admin``'s are unlimited in their capabilities thus far.  
 More precisely, admins are allowed to do the same to every user regardless of their ``role`` the same as they can with their own account.  
-**``User`` is created using an email address, then assigned an ``id``. This ``id`` is key to every other interaction with the API afterward.**   
-The API has little customisation thus far except for every ``user`` having a **first name and a last name**.   
-See _Documentation_ to learn how to use it and make sure you have got everything required for proper functionality in _Prerequisites_.
+**``User`` is created using an email address, then assigned an ``id``. This ``id`` is key to most other interactions with the API afterward.**   
+Users can vote for other users once a minute. One can either **upvote** or **downvote** another user. Users cannot vote for themselves. Users can revoke their votes. These votes show up for every profile and
+are public information.
+See _Documentation_ to learn how to use the API and make sure you have got everything required for proper functionality in _Prerequisites_.
 
 ## 1. Prerequisites
 
@@ -51,7 +52,7 @@ Username is user's email address.
 ``users/login``, if nothing goes wrong, will return a ``JWT`` with a 24-hour lifespan with ``200 (OK)`` status code. If something goes wrong, expect a ``500`` status code.  
 This token must then be used to authorize the user to any protected endpoint.  
 An example of how a token might look like: ``eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6ImpvaG5kb2UiLCJyb2xlIjoiYWRtaW4iLCJleHAiOjE2Mzg0MjIwMDAsImlhdCI6MTYzODQxODQwMH0._NJL5NjJKM4uVCaTZDE5ZoXzG8R1HekgNi7AdJP4LQA``  
-**Each request requiring authorization must have a ``'Authorization: Bearer <your_jwt_token>'`` header with ``JWT``, otherwise a ``400`` status code will be returned.**
+**Each request requiring authorization must have a ``"Authorization: Bearer <your_jwt_token>"`` header with ``JWT``, otherwise a ``400`` status code will be returned.**
 
 ### 2.2 API
 
@@ -69,7 +70,7 @@ Single supported path: ``/users``. Status code ``401`` (Unauthorized) might appe
 
 Example request:
 ```
-curl --location --request POST 'localhost:8080/users'
+curl --location --request POST "http://localhost:8080/users"
 --header 'Content-Type: application/json'
 --data '{
  "email": "user@example.com",
@@ -94,20 +95,20 @@ are actually the default values, so they will be set to this if none are provide
 ``page`` has to be a ``uint > 1`` and ``limit`` must be ``uint`` in the interval ``[1,50]``.  
 Example request:
 ```
-curl --location --request GET 'localhost:8080/users'
+curl --location --request GET "http://localhost:8080/users"
 ```
 
 **Status codes and return values**:
-- ``200``: OK. An array with struct entries ``id uint, first_name string, last_name string, role string`` will be outputted to the user.
+- ``200``: OK. An array with struct entries ``id uint, first_name string, last_name string, role string, rating`` will be outputted to the user.
 Example response:
 ```
 {
   [  
      {
-      "id": 1, "first_name": "John", "last_name": "Doe", "role": "user"
+      "id": 1, "first_name": "John", "last_name": "Doe", "role": "user", "rating": 1
      },
      { 
-       "id": 2, "first_name": "Jane", "last_name": "Smith", "role": "moderator"
+       "id": 2, "first_name": "Jane", "last_name": "Smith", "role": "moderator", "rating": -1
      }
   ]
 }
@@ -121,12 +122,12 @@ This get request expects a ``uint > 1`` id of an existing user.
 
 Example request:
 ```
-curl --location --request GET 'localhost:8080/users/1'
+curl --location --request GET "http://localhost:8080/users/1"
 ```
 
 **Status codes and return values**:
-- ``200``: OK. Fields ``id uint, first_name string, last_name string, role string`` of the respective user will be returned.  
-Example response: ``{"id": 1, "first_name": "John", "last_name": "Doe", "role": "admin"}``
+- ``200``: OK. Fields ``id uint, first_name string, last_name string, role string, rating int (-1 || 1)`` of the respective user will be returned.  
+Example response: ``{"id": 1, "first_name": "John", "last_name": "Doe", "role": "admin", "rating": 0}``
 - ``400``: if ``id`` parameter does not meet the requirements described above.  
 Example response: ``{"message": "id must be of type uint"}``
 - ``404``: no user associated with ``id`` was found.
@@ -144,9 +145,9 @@ Every value should not be left empty only if the user is willing to change that 
 
 Example request:
 ```
-curl --location --request PATCH 'localhost:8080/users' 
+curl --location --request PATCH "http://localhost:8080/users" 
 --header 'Content-Type: application/json' 
---header 'Authorization: Bearer <your_jwt_token>' 
+--header "Authorization: Bearer <your_jwt_token>" 
 --data '{
 "id": 1,
 "last_name": "Oswald",
@@ -171,8 +172,8 @@ Example response: ``{"message": "all fields cannot be empty"}``
 
 Example request:
 ```
-curl --location --request DELETE 'localhost:8080/users'
---header 'Authorization: Bearer <your_jwt_token>' 
+curl --location --request DELETE "http://localhost:8080/users"
+--header "Authorization: Bearer <your_jwt_token>" 
 --header 'Content-Type: application/json'
 --data '{"id": 1}'
 ```
@@ -182,4 +183,47 @@ curl --location --request DELETE 'localhost:8080/users'
 - ``400``: ``jwt`` missing or invalid, ``id`` is invalid, or incorrect request body
 - ``401``: insufficient privileges
 - ``404``: user not found
+- ``500``: something went wrong on the back-end.
+
+#### Voting
+
+All voting is done on the ``users/:id/vote`` Path. Two methods are supported: ``PUT`` and ``DELETE``.  
+A ``uint > 1`` id of an existing user is expected as parameter.  
+
+##### PUT
+**Requires [Authorization](#212-authorization);**  
+**Want** JSON: ``{"vote": -1 || 1}``, so a vote must be ``-1`` or ``1``.  
+
+Example request:
+```
+curl --location --request PUT "http://localhost:8080/users/1/vote"
+--header "Authorization: Bearer <your_jwt_token>"
+--header 'Content-Type: application/json'
+--data '{"vote": 1}'
+```
+
+**Status codes and return values**:
+- ``202``: Accepted. Success
+- ``400``: `jwt`` missing or invalid, ``id`` is invalid, incorrect request body, or ``vote`` value is invalid
+- ``403``: User is trying to vote for himself, which is not allowed.  
+  Example response: ``{"message": "you cannot withdraw votes for your profile"}``
+- ``404``: no user associated with ``id`` was found.
+- ``409``: rate limited. 1 minute must pass between subsequent votes from the same user.
+- ``500``: something went wrong on the back-end.
+
+##### DELETE
+**Requires [Authorization](#212-authorization);** No request body expected.  
+
+Example request:
+```
+curl --location --request DELETE "http://localhost:8080/users/1/vote"
+--header "Authorization: Bearer <your_jwt_token>"
+```
+
+**Status codes and return values**:
+- ``200``: OK. Vote successfully revoked.
+- ``400``: ``jwt`` missing or invalid, ``id`` is invalid
+- ``403``: User is trying to revoke a vote for himself, which is not allowed.  
+  Example response: ``{"message": "you cannot withdraw votes for your profile"}``
+- ``404``: none of your votes are associated with ``id``.
 - ``500``: something went wrong on the back-end.

@@ -3,8 +3,6 @@
 package database
 
 import (
-	"database/sql"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -15,9 +13,6 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-// Some QueryRow()'s returning a profile ID might have to be replaced
-// if structure allows for multiple profiles
-
 func (db *MyDB) HashForEmail(email string) (string, error) {
 	tx, err := db.db.Beginx()
 	if err != nil {
@@ -27,12 +22,14 @@ func (db *MyDB) HashForEmail(email string) (string, error) {
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 
 	var exiEmail bool
-	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE email = $1 AND deleted_at IS NULL);`, email).Scan(&exiEmail); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE email = $1 AND deleted_at IS NULL);`, email).Scan(&exiEmail); err != nil {
 		logger.Custom.Error(fmt.Sprintf("could not check if user %s exists: %v", email, err))
 		return "", models.ErrBackend
 	}
@@ -64,7 +61,9 @@ func (db *MyDB) IdRoleForEmail(email string) (uint, string, error) {
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 
@@ -97,14 +96,16 @@ func (db *MyDB) CreateUser(email string, passwordHash string, fName string, lNam
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 
 	// Duplicate check
 
 	var exiEmail bool
-	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE email = $1 AND deleted_at IS NULL);`, email).Scan(&exiEmail); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE email = $1 AND deleted_at IS NULL);`, email).Scan(&exiEmail); err != nil {
 		logger.Custom.Error(fmt.Sprintf("could not check if user %s exists: %v", email, err))
 		return nil, models.ErrBackend
 	}
@@ -148,23 +149,30 @@ func (db *MyDB) GetUserById(id uint64) (*GetUser, error) {
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 
 	var exiUser bool
-	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL)`, id).Scan(&exiUser); err != nil {
+	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE id = $1);`, id).Scan(&exiUser); err != nil {
 		logger.Custom.Error(fmt.Sprintf("error checking row existence in users table: %v", err))
 		return nil, models.ErrBackend
 	}
 
 	if !exiUser {
-		return nil, echo.NewHTTPError(http.StatusNotFound)
+		return nil, echo.ErrNotFound
 	}
 
 	var user GetUser
-	if err = tx.Get(&user, `SELECT id, first_name, last_name, role FROM users WHERE id = $1`, id); err != nil {
+	if err = tx.Get(&user, `SELECT id, first_name, last_name, role FROM users WHERE id = $1;`, id); err != nil {
 		logger.Custom.Error(fmt.Sprintf("error getting a row from users table: %v", err))
+		return nil, models.ErrBackend
+	}
+
+	if err = tx.QueryRow(`SELECT COALESCE(SUM(vote), 0) FROM user_votes WHERE user_id = $1;`, id).Scan(&user.Rating); err != nil {
+		logger.Custom.Error(fmt.Sprintf("could not calculate rating in user_votes table: %v", err))
 		return nil, models.ErrBackend
 	}
 
@@ -185,18 +193,27 @@ func (db *MyDB) GetUsers(limit int, offset int) ([]GetUser, error) {
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 
 	var res []GetUser
 	query := `SELECT id, first_name, last_name, role FROM users
 WHERE deleted_at IS NULL
-ORDER BY id LIMIT $1 OFFSET $2`
+ORDER BY id LIMIT $1 OFFSET $2;`
 
 	if err = db.db.Select(&res, query, limit, offset); err != nil {
 		logger.Custom.Error("error getting users table")
 		return nil, models.ErrBackend
+	}
+
+	for i := range res {
+		if err = tx.QueryRow(`SELECT COALESCE(SUM(vote), 0) FROM user_votes WHERE user_id = $1;`, res[i].Id).Scan(&res[i].Rating); err != nil {
+			logger.Custom.Error(fmt.Sprintf("could not calculate rating in user_votes table: %v", err))
+			return nil, models.ErrBackend
+		}
 	}
 
 	if err = tx.Commit(); err != nil {
@@ -215,22 +232,24 @@ func (db *MyDB) UpdateUser(id uint, newPassHash string, fName string, lName stri
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 
 	var exiUser bool
-	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL)`, id).Scan(&exiUser); err != nil {
+	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL);`, id).Scan(&exiUser); err != nil {
 		logger.Custom.Error(fmt.Sprintf("error checking row existence in users table: %v", err))
 		return "", models.ErrBackend
 	}
 
 	if !exiUser {
-		return "", echo.NewHTTPError(http.StatusNotFound)
+		return "", echo.ErrNotFound
 	}
 
 	var prior GetUser
-	if err = tx.Get(&prior, `SELECT id, first_name, last_name, role FROM users WHERE id = $1`, id); err != nil {
+	if err = tx.Get(&prior, `SELECT id, first_name, last_name, role FROM users WHERE id = $1;`, id); err != nil {
 		logger.Custom.Error(fmt.Sprintf("error getting a row from users table: %v", err))
 		return "", models.ErrBackend
 	}
@@ -298,24 +317,31 @@ func (db *MyDB) DeleteUser(id uint) error {
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 
 	// existence check
-
 	var exiUser bool
-	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL);`, id).Scan(&exiUser); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL);`, id).Scan(&exiUser); err != nil {
 		logger.Custom.Error(fmt.Sprintf("could not check if user %d exists: %v", id, err))
 		return models.ErrBackend
 	}
 
 	if !exiUser {
-		return echo.NewHTTPError(http.StatusNotFound)
+		return echo.ErrNotFound
 	}
 
 	if _, err = tx.Exec(`UPDATE users SET deleted_at = NOW() WHERE id = $1;`, id); err != nil {
 		logger.Custom.Error(fmt.Sprintf("error deleting row from users table: %v", err))
+		return models.ErrBackend
+	}
+
+	// Delete the votes
+	if _, err = tx.Exec(`DELETE FROM user_votes WHERE user_id = $1;`, id); err != nil {
+		logger.Custom.Error(fmt.Sprintf("error deleting rows connected to a user: %v", err))
 		return models.ErrBackend
 	}
 
