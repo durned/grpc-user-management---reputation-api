@@ -2,7 +2,9 @@ package database
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"github.com/lib/pq"
 	"net/http"
 	"time"
 
@@ -57,10 +59,13 @@ func (db *MyDB) VoteUser(uid uint, vote int, voterId uint) error {
 	}
 
 	if _, err = tx.Exec(`INSERT INTO user_votes (user_id, vote, voter_id, created_at, updated_at)
-VALUES ($1, $2, $3, NOW(), NOW())
-ON CONFLICT (user_id, voter_id) 
-DO UPDATE SET vote = EXCLUDED.vote, updated_at = NOW();`, uid, vote, voterId); err != nil {
-		logger.Custom.Error(fmt.Sprintf("could not upsert user_votes: %v", err))
+VALUES ($1, $2, $3, NOW(), NOW())`, uid, vote, voterId); err != nil {
+		var pgErr *pq.Error
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // Unique violation code
+			return echo.NewHTTPError(http.StatusConflict, "you have already voted for this user")
+		}
+
+		logger.Custom.Error(fmt.Sprintf("could not insert a row into user_votes: %v", err))
 		return models.ErrBackend
 	}
 
