@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/lib/pq"
 	"net/http"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"3/internal/models"
 
 	"github.com/labstack/echo/v4"
+	"github.com/lib/pq"
 )
 
 func (db *MyDB) VoteUser(uid uint, vote int, voterId uint) error {
