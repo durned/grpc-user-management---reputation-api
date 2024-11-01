@@ -26,6 +26,7 @@ func TestAll(t *testing.T) {
 		res       string
 		userp     *GetUser
 		userSlice []GetUser
+		idVoter   uint
 	)
 
 	// HASH
@@ -142,4 +143,80 @@ func TestAll(t *testing.T) {
 
 	err = testDB.DeleteUser(firstUser.Id)
 	a.Nil(err)
+
+	// ==================
+	// votes.go tests
+	// ==================
+
+	// create a user so that it exists
+	hash, _ = sanitize.HashPassword("123")
+	idp, err = testDB.CreateUser("fresh@email.lol", hash, firstUser.FirstName, firstUser.LastName)
+	a.NoError(err)
+	a.Equal(uint(2), *idp)
+	idVoter = *idp
+
+	testHash, err = testDB.HashForEmail("fresh@email.lol")
+	a.NoError(err)
+	a.Equal(hash, testHash)
+
+	// VoteUser
+
+	// ========================
+	// TEST: Invalid vote value
+	// ========================
+	t.Run("Invalid vote value", func(t *testing.T) {
+		if err = testDB.VoteUser(0, 69, idVoter); a.Error(err) {
+			a.True(errors.Is(err, echo.ErrBadRequest))
+		}
+	})
+
+	// ================================
+	// TEST: Vote target does not exist
+	// ================================
+	t.Run("Vote target does not exist", func(t *testing.T) {
+		if err = testDB.VoteUser(999, -1, idVoter); a.Error(err) {
+			a.True(errors.As(err, &httpErr))
+
+			a.Equal(http.StatusNotFound, httpErr.Code)
+			a.Equal("target of the vote does not exist", httpErr.Message)
+		}
+	})
+
+	// ===================
+	// TEST: Make a vote
+	// ===================
+	t.Run("Make a vote", func(t *testing.T) {
+		a.NoError(testDB.VoteUser(idVoter, 1, idVoter))
+	})
+
+	// ==================
+	// TEST: Rate limit
+	// ==================
+	t.Run("Rate limit", func(t *testing.T) {
+		if err = testDB.VoteUser(idVoter, 1, idVoter); a.Error(err) {
+			a.True(errors.Is(err, echo.ErrTooManyRequests))
+		}
+	})
+
+	// Withdraw vote
+
+	// =========================
+	// TEST: Vote does not exist
+	// =========================
+	t.Run("Vote does not exist", func(t *testing.T) {
+		if err = testDB.WithdrawVote(999, idVoter); a.Error(err) {
+			a.True(errors.As(err, &httpErr))
+
+			a.Equal(http.StatusNotFound, httpErr.Code)
+			a.Equal("you have not voted for this user", httpErr.Message)
+		}
+	})
+
+	// ===========================
+	// TEST: Successful withdrawal
+	// ===========================
+	t.Run("Successful withdrawal", func(t *testing.T) {
+		a.NoError(testDB.WithdrawVote(idVoter, idVoter))
+	})
+
 }

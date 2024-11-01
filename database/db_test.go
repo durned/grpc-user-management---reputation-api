@@ -20,7 +20,7 @@ const firstEmail string = "new@business.nu"
 
 var (
 	testDB    MyDB
-	firstUser = GetUser{1, "Valerijs", "Valerijs", "user"}
+	firstUser = GetUser{1, "Valerijs", "Valerijs", "user", 0}
 )
 
 // setup and teardown using testcontainers

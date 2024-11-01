@@ -19,4 +19,6 @@ type MyDatabase interface {
 	GetUserById(id uint64) (*GetUser, error)
 	UpdateUser(id uint, newPassHash string, fName string, lName string, role string) (string, error)
 	DeleteUser(id uint) error
+	VoteUser(uid uint, vote int, voterId uint) error
+	WithdrawVote(uid uint, voterId uint) error
 }
