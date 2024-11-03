@@ -19,9 +19,9 @@ func main() {
 
 	cfg := config.Load()
 
-	db, err := database.Connect(ctx, &cfg.Postgres)
+	db, err := database.Connect(ctx, &cfg.Postgres, &cfg.Redis)
 	if err != nil {
-		logger.Custom.Log(ctx, logger.LevelFatal, fmt.Sprintf("couldn't set up a database connection: %v", err))
+		logger.Custom.Log(ctx, logger.LevelFatal, fmt.Sprintf("couldn't set up a database connection(s): %v", err))
 	}
 
 	jwt.SetSecret(cfg.Secret)

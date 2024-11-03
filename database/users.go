@@ -3,14 +3,18 @@
 package database
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"3/internal/logger"
 	"3/internal/models"
 
 	"github.com/labstack/echo/v4"
+	"github.com/redis/go-redis/v9"
 )
 
 func (db *MyDB) HashForEmail(email string) (string, error) {
@@ -141,6 +145,21 @@ RETURNING id;`
 }
 
 func (db *MyDB) GetUserById(id uint64) (*GetUser, error) {
+	var user GetUser
+
+	resString, redisErr := db.redis.Get(db.ctx, fmt.Sprintf("users:%d", id)).Result()
+	if redisErr == nil {
+		if err := json.Unmarshal([]byte(resString), &user); err != nil {
+			logger.Custom.Error(fmt.Sprintf("error json decoding: %v", err))
+			return nil, models.ErrBackend
+		}
+
+		return &user, nil
+	} else if !errors.Is(redisErr, redis.Nil) {
+		logger.Custom.Error(fmt.Sprintf("redis error: %v", redisErr))
+		return nil, models.ErrBackend
+	}
+
 	tx, err := db.db.Beginx()
 	if err != nil {
 		logger.Custom.Error(fmt.Sprintf("error beggining a transaction: %v", err))
@@ -165,7 +184,6 @@ func (db *MyDB) GetUserById(id uint64) (*GetUser, error) {
 		return nil, echo.ErrNotFound
 	}
 
-	var user GetUser
 	if err = tx.Get(&user, `SELECT id, first_name, last_name, role FROM users WHERE id = $1;`, id); err != nil {
 		logger.Custom.Error(fmt.Sprintf("error getting a row from users table: %v", err))
 		return nil, models.ErrBackend
@@ -181,10 +199,38 @@ func (db *MyDB) GetUserById(id uint64) (*GetUser, error) {
 		return nil, models.ErrBackend
 	}
 
+	var userEncoded []byte
+	if userEncoded, err = json.Marshal(user); err != nil {
+		logger.Custom.Error(fmt.Sprintf("error json encoding: %v", err))
+		logger.Custom.Error("failed to cache a user")
+		return &user, nil
+	}
+
+	if redisErr = db.redis.Set(db.ctx, fmt.Sprintf("users:%d", id), string(userEncoded), time.Minute).Err(); redisErr != nil {
+		logger.Custom.Error(fmt.Sprintf("failed to cache a user: %v", err))
+		return &user, nil
+	}
+
+	logger.Custom.Info(fmt.Sprintf("successfully cached a user profile: %d", id))
 	return &user, nil
 }
 
 func (db *MyDB) GetUsers(limit int, offset int) ([]GetUser, error) {
+	var users []GetUser
+
+	resString, redisErr := db.redis.Get(db.ctx, "users:all").Result()
+	if redisErr == nil {
+		if err := json.Unmarshal([]byte(resString), &users); err != nil {
+			logger.Custom.Error(fmt.Sprintf("error json decoding: %v", err))
+			return nil, models.ErrBackend
+		}
+
+		return users, nil
+	} else if !errors.Is(redisErr, redis.Nil) {
+		logger.Custom.Error(fmt.Sprintf("redis error: %v", redisErr))
+		return nil, models.ErrBackend
+	}
+
 	tx, err := db.db.Beginx()
 	if err != nil {
 		logger.Custom.Error(fmt.Sprintf("error beggining a transaction: %v", err))
@@ -199,18 +245,17 @@ func (db *MyDB) GetUsers(limit int, offset int) ([]GetUser, error) {
 		}
 	}()
 
-	var res []GetUser
 	query := `SELECT id, first_name, last_name, role FROM users
 WHERE deleted_at IS NULL
 ORDER BY id LIMIT $1 OFFSET $2;`
 
-	if err = db.db.Select(&res, query, limit, offset); err != nil {
+	if err = db.db.Select(&users, query, limit, offset); err != nil {
 		logger.Custom.Error("error getting users table")
 		return nil, models.ErrBackend
 	}
 
-	for i := range res {
-		if err = tx.QueryRow(`SELECT COALESCE(SUM(vote), 0) FROM user_votes WHERE user_id = $1;`, res[i].Id).Scan(&res[i].Rating); err != nil {
+	for i := range users {
+		if err = tx.QueryRow(`SELECT COALESCE(SUM(vote), 0) FROM user_votes WHERE user_id = $1;`, users[i].Id).Scan(&users[i].Rating); err != nil {
 			logger.Custom.Error(fmt.Sprintf("could not calculate rating in user_votes table: %v", err))
 			return nil, models.ErrBackend
 		}
@@ -220,7 +265,22 @@ ORDER BY id LIMIT $1 OFFSET $2;`
 		logger.Custom.Error(fmt.Sprintf("error committing transaction: %v", err))
 		return nil, models.ErrBackend
 	}
-	return res, nil
+
+	var res []byte
+	if res, err = json.Marshal(users); err != nil {
+		logger.Custom.Error(fmt.Sprintf("error json encoding: %v", err))
+		logger.Custom.Error("failed to cache all users")
+		return users, nil
+	}
+
+	if redisErr = db.redis.Set(db.ctx, "users:all", string(res), time.Minute).Err(); redisErr != nil {
+		logger.Custom.Error(fmt.Sprintf("failed to cache all users: %v", err))
+		return users, nil
+	}
+
+	logger.Custom.Info(fmt.Sprintf("successfully cached all user profiles"))
+
+	return users, nil
 }
 
 func (db *MyDB) UpdateUser(id uint, newPassHash string, fName string, lName string, role string) (string, error) {
