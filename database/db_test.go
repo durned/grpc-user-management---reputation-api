@@ -12,6 +12,7 @@ import (
 	l "3/internal/logger"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/redis/go-redis/v9"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 )
@@ -26,6 +27,7 @@ var (
 // setup and teardown using testcontainers
 func TestMain(m *testing.M) {
 	ctx := context.Background()
+	testDB.ctx = ctx
 
 	postgresContainer, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
@@ -41,6 +43,22 @@ func TestMain(m *testing.M) {
 	})
 	if err != nil {
 		l.Custom.Log(ctx, l.LevelFatal, fmt.Sprintf("could not start PostgreSQL container: %v", err))
+	}
+
+	redisContainer, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+		ContainerRequest: testcontainers.ContainerRequest{
+			Image:        "redis:latest",
+			ExposedPorts: []string{"6379/tcp"},
+			Env: map[string]string{
+				"REDIS_PASSWORD":         "test",
+				"REDIS_MAXMEMORY_POLICY": "volatile-lru",
+			},
+			WaitingFor: wait.ForListeningPort("6379/tcp"),
+		},
+		Started: true,
+	})
+	if err != nil {
+		l.Custom.Log(ctx, l.LevelFatal, fmt.Sprintf("could not start Redis container: %v", err))
 	}
 
 	// get the container's host and port for connections
@@ -62,6 +80,27 @@ func TestMain(m *testing.M) {
 	if err = Migrate(&cfg, true); err != nil {
 		l.Custom.Log(ctx, l.LevelFatal, fmt.Sprintf("migrations failed: %v", err))
 	}
+
+	// get the container's host and port for connections
+	host, _ = redisContainer.Host(ctx)
+	port, _ = redisContainer.MappedPort(ctx, "6379")
+
+	cfgRedis := config.RedisCfg{
+		Host:     host,
+		Port:     port.Port(),
+		Password: "test",
+	}
+
+	redisClient := redis.NewClient(&redis.Options{
+		Addr:     fmt.Sprintf("%s:%s", cfgRedis.Host, cfgRedis.Port),
+		Password: cfgRedis.Password,
+		DB:       0,
+	})
+
+	if _, err = redisClient.Ping(ctx).Result(); err != nil {
+		l.Custom.Log(ctx, l.LevelFatal, fmt.Sprintf("could not ping Redis: %v", err))
+	}
+	testDB.redis = redisClient
 
 	// run the tests
 	code := m.Run()

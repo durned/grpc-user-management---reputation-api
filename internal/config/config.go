@@ -12,12 +12,6 @@ import (
 	"github.com/joho/godotenv"
 )
 
-type Config struct {
-	Port     string `env:"PORT" envDefault:"8080"`
-	Secret   string `env:"SECRET"`
-	Postgres PostgresCfg
-}
-
 type PostgresCfg struct {
 	Host          string `env:"POSTGRES_HOST"`
 	Port          string `env:"POSTGRES_PORT" envDefault:"5432"`
@@ -27,6 +21,19 @@ type PostgresCfg struct {
 	SSLMode       string `env:"POSTGRES_SSLMODE" envDefault:"disable"`
 	Timezone      string `env:"POSTGRES_TIMEZONE" envDefault:"UTC"`
 	MigrationPath string `env:"MIGRATION_PATH" envDefault:"file:./database/migrations"`
+}
+
+type RedisCfg struct {
+	Host     string `env:"REDIS_HOST"`
+	Port     string `env:"REDIS_PORT" envDefault:"6379"`
+	Password string `env:"REDIS_PASSWORD" envDefault:"password"`
+}
+
+type Config struct {
+	Port     string `env:"PORT" envDefault:"8080"`
+	Secret   string `env:"SECRET"`
+	Postgres PostgresCfg
+	Redis    RedisCfg
 }
 
 func Load() *Config {
@@ -52,7 +59,22 @@ func Load() *Config {
 	if dbCfg.Dbname == "" {
 		logger.Custom.Log(context.Background(), logger.LevelFatal, "no database name provided")
 	}
+	if dbCfg.Password == "password" {
+		logger.Custom.Info("no postgres password provided, consider using one != \"password\"")
+	}
 	cfg.Postgres = dbCfg
+
+	var redisCfg RedisCfg
+	if err := env.Parse(&redisCfg); err != nil {
+		logger.Custom.Log(context.Background(), logger.LevelFatal, fmt.Sprintf("could not parse .env redis variables: %v", err))
+	}
+	if redisCfg.Host == "" {
+		logger.Custom.Log(context.Background(), logger.LevelFatal, "no host for redis provided")
+	}
+	if redisCfg.Password == "password" {
+		logger.Custom.Info("no redis password provided, consider using one != \"password\"")
+	}
+	cfg.Redis = redisCfg
 
 	return cfg
 }

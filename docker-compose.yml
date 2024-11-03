@@ -16,11 +16,26 @@ services:
     ports:
       - "${POSTGRES_PORT:-5432}:5432" # default postgres port inside <- specified by .env for outside
 
+  redis:
+    container_name: redis_deployed
+    env_file: "configs/.env"
+    depends_on:
+      - postgres
+    image: redis:latest
+    restart: always
+    environment:
+      REDIS_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      REDIS_MAXMEMORY_POLICY: volatile-lru
+    networks:
+      - inner_network
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+
   go_app:
     container_name: server_deployed
     env_file: "configs/.env"
     depends_on:
-      - postgres
+      - redis
     build:
       context: .
       dockerfile: Dockerfile

@@ -1,6 +1,7 @@
 package database
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -103,11 +104,26 @@ func TestAll(t *testing.T) {
 	a.Equal(firstUser, *userp)
 	a.NoError(err)
 
+	var user GetUser
+	resString, redisErr := testDB.redis.Get(testDB.ctx, fmt.Sprintf("users:%d", firstUser.Id)).Result()
+	if a.Nil(redisErr) {
+		if a.NoError(json.Unmarshal([]byte(resString), &user)) {
+			a.Equal(user, firstUser)
+		}
+	}
+
 	// big get
 	userSlice, err = testDB.GetUsers(1, 0)
 	a.Nil(err)
 	a.Equal(1, len(userSlice))
 	a.Equal(firstUser, userSlice[0])
+
+	if resString, redisErr = testDB.redis.Get(testDB.ctx, "users:all").Result(); a.Nil(redisErr) {
+		if err = json.Unmarshal([]byte(resString), &userSlice); a.Nil(err) {
+			a.Equal(1, len(userSlice))
+			a.Equal(firstUser, userSlice[0])
+		}
+	}
 
 	// PATCH
 
