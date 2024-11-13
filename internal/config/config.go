@@ -16,6 +16,7 @@ type Config struct {
 	Port     string `env:"PORT" envDefault:"8080"`
 	Secret   string `env:"SECRET"`
 	Postgres PostgresCfg
+	Redis    RedisCfg
 }
 
 type PostgresCfg struct {
@@ -29,30 +30,51 @@ type PostgresCfg struct {
 	MigrationPath string `env:"MIGRATION_PATH" envDefault:"file:./database/migrations"`
 }
 
-func Load() *Config {
+type RedisCfg struct {
+	Host     string `env:"REDIS_HOST"`
+	Port     string `env:"REDIS_PORT" envDefault:"6379"`
+	Password string `env:"REDIS_PASSWORD" envDefault:"password"`
+}
+
+func Load(ctx context.Context) *Config {
 	if err := godotenv.Load("./configs/.env"); err != nil {
-		logger.Custom.Log(context.Background(), logger.LevelFatal, fmt.Sprintf("could not load .env file: %v", err))
+		logger.Custom.Log(ctx, logger.LevelFatal, fmt.Sprintf("could not load .env file: %v", err))
 	}
 
 	cfg := &Config{}
 	if err := env.Parse(cfg); err != nil {
-		logger.Custom.Log(context.Background(), logger.LevelFatal, fmt.Sprintf("could not parse .env variables: %v", err))
+		logger.Custom.Log(ctx, logger.LevelFatal, fmt.Sprintf("could not parse .env variables: %v", err))
 	}
 	if cfg.Port == "" {
 		logger.Custom.Info("no PORT env var provided, defaulting to 8080")
 	}
 	if cfg.Secret == "" {
-		logger.Custom.Log(context.Background(), logger.LevelFatal, "no SECRET env var provided")
+		logger.Custom.Log(ctx, logger.LevelFatal, "no SECRET env var provided")
 	}
 
 	var dbCfg PostgresCfg
 	if err := env.Parse(&dbCfg); err != nil {
-		logger.Custom.Log(context.Background(), logger.LevelFatal, fmt.Sprintf("could not parse .env postgres variables: %v", err))
+		logger.Custom.Log(ctx, logger.LevelFatal, fmt.Sprintf("could not parse .env postgres variables: %v", err))
 	}
 	if dbCfg.Dbname == "" {
-		logger.Custom.Log(context.Background(), logger.LevelFatal, "no database name provided")
+		logger.Custom.Log(ctx, logger.LevelFatal, "no database name provided")
+	}
+	if dbCfg.Password == "password" {
+		logger.Custom.Info("no postgres password provided, consider using one != \"password\"")
 	}
 	cfg.Postgres = dbCfg
+
+	var redisCfg RedisCfg
+	if err := env.Parse(&redisCfg); err != nil {
+		logger.Custom.Error(fmt.Sprintf("could not parse .env redis variables: %v", err))
+	}
+	if redisCfg.Host == "" {
+		logger.Custom.Error("no host for redis provided")
+	}
+	if redisCfg.Password == "password" {
+		logger.Custom.Info("no redis password provided, consider using one != \"password\"")
+	}
+	cfg.Redis = redisCfg
 
 	return cfg
 }

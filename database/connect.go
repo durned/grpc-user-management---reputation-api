@@ -13,9 +13,10 @@ import (
 	_ "github.com/golang-migrate/migrate/v4/source/file"
 	"github.com/jmoiron/sqlx"
 	_ "github.com/lib/pq"
+	"github.com/redis/go-redis/v9"
 )
 
-func Connect(ctx context.Context, cfg *config.PostgresCfg) (*MyDB, error) {
+func Connect(ctx context.Context, cfg *config.PostgresCfg, redisCfg *config.RedisCfg) (*MyDB, error) {
 	dsn := fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%s sslmode=%s TimeZone=%s", cfg.Host, cfg.Username, cfg.Password, cfg.Dbname, cfg.Port, cfg.SSLMode, cfg.Timezone)
 	db, err := sqlx.Connect("postgres", dsn)
 	if err != nil {
@@ -28,8 +29,29 @@ func Connect(ctx context.Context, cfg *config.PostgresCfg) (*MyDB, error) {
 		return nil, err
 	}
 
+	logger.Custom.Info("connected to Postgres")
+
 	if err = Migrate(cfg, false); err != nil {
 		return nil, err
+	}
+
+	var redisClient *redis.Client
+
+	if redisCfg.Host != "" {
+		redisClient = redis.NewClient(&redis.Options{
+			Addr:     fmt.Sprintf("%s:%s", redisCfg.Host, redisCfg.Port),
+			Password: redisCfg.Password,
+			DB:       0,
+		})
+
+		if _, err = redisClient.Ping(ctx).Result(); err != nil {
+			logger.Custom.Error(fmt.Sprintf("could not ping Redis: %v", err))
+			return nil, err
+		}
+
+		logger.Custom.Info("connected to redis")
+	} else {
+		logger.Custom.Info("redis will not be used")
 	}
 
 	/*
@@ -40,5 +62,5 @@ func Connect(ctx context.Context, cfg *config.PostgresCfg) (*MyDB, error) {
 		}
 	*/
 
-	return &MyDB{db}, nil
+	return &MyDB{ctx, db, redisClient}, nil
 }
