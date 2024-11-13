@@ -3,11 +3,16 @@
 package database
 
 import (
+	"context"
+
 	"github.com/jmoiron/sqlx"
+	"github.com/redis/go-redis/v9"
 )
 
 type MyDB struct {
-	db *sqlx.DB
+	ctx   context.Context
+	db    *sqlx.DB
+	redis *redis.Client
 	// Tables map[string]struct{}
 }
 

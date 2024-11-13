@@ -6,7 +6,8 @@ Every user is assigned a role ``user``, which allows the owner of an account to 
 More precisely, admins are allowed to do the same to every user regardless of their ``role`` the same as they can with their own account.  
 **``User`` is created using an email address, then assigned an ``id``. This ``id`` is key to most other interactions with the API afterward.**   
 Users can vote for other users once a minute. One can either **upvote** or **downvote** another user. Users cannot vote for themselves. Users can revoke their votes. These votes show up for every profile and
-are public information.
+are public information.  
+Public information about users is cached and should not take much time to load if it was accessed in the previous minute. It is cached using Redis, but it is not required for proper operation. See more in [2.1](#21-preface)  
 See _Documentation_ to learn how to use the API and make sure you have got everything required for proper functionality in _Prerequisites_.
 
 ## 1. Prerequisites
@@ -23,9 +24,14 @@ Fields are self-explanatory, but it is worth noting that ``POSTGRES_HOST``, ``PO
 For every other field, the default values (if not specified otherwise) are:
 - ``POSTGRES_PORT: 5432`` - also default for postgres
 - ``POSTGRES_USER: postgres`` - also default for postgres
-- ``POSTGRES_PASSWORD: password`` _(because there must be non-nil password)_*
+- ``POSTGRES_PASSWORD: password`` _(because there must be non-nil password)_*; It is recommended to change it.
 - ``POSTGRES_SSLMODE: disabled``
 - ``POSTGRES_TIMEZONE: UTC`` - also default for postgres
+
+Since Redis is used, these fields are also important: 
+- ``REDIS_HOST`` - can be set, the application will not use cache if left empty. For operation in Docker, it should be set to ``redis``.
+- ``REDIS_PORT`` - PORT to be paired with HOST, ``default = 6379`` 
+- ``REDIS_PASSWORD`` - will default to ``password`` if not set, which is not secure. It is recommended to change it.
 
 ``SECRET`` is an important field, because it will be used for mostly all authorization in the API as it will serve as a signature for ``JSON Web Tokens``.  
 **A user is expected to set it to something secure.**
