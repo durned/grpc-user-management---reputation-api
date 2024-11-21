@@ -87,6 +87,23 @@ func TestAll(t *testing.T) {
 
 	// GET's
 
+	// not found
+	userp, err = testDB.GetUserByEmail("lalalala")
+	a.Nil(userp)
+	if a.True(errors.As(err, &httpErr)) {
+		a.Equal(http.StatusNotFound, httpErr.Code)
+	}
+
+	if userp, err = testDB.GetUserByEmail(firstEmail); a.NoError(err) {
+		a.Equal(GetUser{
+			Id:        firstUser.Id,
+			FirstName: firstUser.FirstName,
+			LastName:  firstUser.LastName,
+			Role:      "admin",
+			Rating:    firstUser.Rating,
+		}, *userp)
+	}
+
 	// 	not found
 	userp, err = testDB.GetUserById(0)
 	a.Nil(userp)
@@ -113,12 +130,16 @@ func TestAll(t *testing.T) {
 	}
 
 	// big get
-	userSlice, err = testDB.GetUsers(1, 0)
+	var (
+		limit  uint64 = 1
+		offset uint64 = 0
+	)
+	userSlice, err = testDB.GetUsers(limit, offset)
 	a.Nil(err)
 	a.Equal(1, len(userSlice))
 	a.Equal(firstUser, userSlice[0])
 
-	if resString, redisErr = testDB.redis.Get(testDB.ctx, "users:all").Result(); a.Nil(redisErr) {
+	if resString, redisErr = testDB.redis.Get(testDB.ctx, fmt.Sprintf("users:limit%d_offset%d", limit, offset)).Result(); a.Nil(redisErr) {
 		if err = json.Unmarshal([]byte(resString), &userSlice); a.Nil(err) {
 			a.Equal(1, len(userSlice))
 			a.Equal(firstUser, userSlice[0])

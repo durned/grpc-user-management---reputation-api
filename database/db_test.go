@@ -123,7 +123,9 @@ func makeAdmin(id uint) error {
 
 	defer func() {
 		if err != nil {
-			tx.Rollback()
+			if err = tx.Rollback(); err != nil {
+				l.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
 		}
 	}()
 

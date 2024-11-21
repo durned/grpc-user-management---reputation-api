@@ -1,4 +1,4 @@
-# Topic 3
+# Topic 4
 
 This is an API which allows users to create, update, review and delete accounts.  
 Every user is assigned a role ``user``, which allows the owner of an account to interact with their account.  
@@ -8,7 +8,8 @@ More precisely, admins are allowed to do the same to every user regardless of th
 Users can vote for other users once a minute. One can either **upvote** or **downvote** another user. Users cannot vote for themselves. Users can revoke their votes. These votes show up for every profile and
 are public information.  
 Public information about users is cached and should not take much time to load if it was accessed in the previous minute. It is cached using Redis, but it is not required for proper operation. See more in [2.1](#21-preface)  
-See _Documentation_ to learn how to use the API and make sure you have got everything required for proper functionality in _Prerequisites_.
+See _Documentation_ to learn how to use the API and make sure you have got everything required for proper functionality in _Prerequisites_.  
+Also, there's gRPC.
 
 ## 1. Prerequisites
 
@@ -140,7 +141,7 @@ Example response: ``{"message": "id must be of type uint"}``
 - ``500``: something went wrong on the back-end.
 
 #### PATCH
-**Requires [Authorization](#212-authorization); Make sure to read about the limitations for different roles [Intro](#topic-3)**  
+**Requires [Authorization](#212-authorization); Make sure to read about the limitations for different roles [Intro](#topic-4)**  
 **Want** JSON: ``{"id": value, "password": "value", "first_name": "value", "last_name": "value", "role": ""}``  
 **Input requirements**:  
 Every value should not be left empty only if the user is willing to change that value. This request will return an error if every value is left empty.
@@ -171,7 +172,7 @@ Example response: ``{"message": "all fields cannot be empty"}``
 - ``500``: something went wrong on the back-end.
 
 #### DELETE
-**Requires [Authorization](#212-authorization); Make sure to read about the limitations for different roles [Intro](#topic-3)**  
+**Requires [Authorization](#212-authorization); Make sure to read about the limitations for different roles [Intro](#topic-4)**  
 **Want** JSON: ``{"id": value}``  
 **Input requirements**:  
 ``id: uint``

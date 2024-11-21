@@ -91,6 +91,51 @@ func (db *MyDB) IdRoleForEmail(email string) (uint, string, error) {
 	return id, role, nil
 }
 
+func (db *MyDB) GetUserByEmail(email string) (*GetUser, error) {
+	var user GetUser
+
+	tx, err := db.db.Beginx()
+	if err != nil {
+		logger.Custom.Error(fmt.Sprintf("error beggining a transaction: %v", err))
+		return nil, models.ErrBackend
+	}
+
+	defer func() {
+		if err != nil {
+			if err = tx.Rollback(); err != nil {
+				logger.Custom.Error(fmt.Sprintf("rolling back a transaction failed: %v", err))
+			}
+		}
+	}()
+
+	var exiUser bool
+	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE email = $1);`, email).Scan(&exiUser); err != nil {
+		logger.Custom.Error(fmt.Sprintf("error checking row existence in users table: %v", err))
+		return nil, models.ErrBackend
+	}
+
+	if !exiUser {
+		return nil, echo.ErrNotFound
+	}
+
+	if err = tx.Get(&user, `SELECT id, first_name, last_name, role FROM users WHERE email = $1;`, email); err != nil {
+		logger.Custom.Error(fmt.Sprintf("error getting a row from users table: %v", err))
+		return nil, models.ErrBackend
+	}
+
+	if err = tx.QueryRow(`SELECT COALESCE(SUM(vote), 0) FROM user_votes WHERE user_id = $1;`, user.Id).Scan(&user.Rating); err != nil {
+		logger.Custom.Error(fmt.Sprintf("could not calculate rating in user_votes table: %v", err))
+		return nil, models.ErrBackend
+	}
+
+	if err = tx.Commit(); err != nil {
+		logger.Custom.Error(fmt.Sprintf("error committing transaction: %v", err))
+		return nil, models.ErrBackend
+	}
+
+	return &user, nil
+}
+
 func (db *MyDB) CreateUser(email string, passwordHash string, fName string, lName string) (*uint, error) {
 	tx, err := db.db.Beginx()
 	if err != nil {
@@ -221,11 +266,11 @@ func (db *MyDB) GetUserById(id uint64) (*GetUser, error) {
 	return &user, nil
 }
 
-func (db *MyDB) GetUsers(limit int, offset int) ([]GetUser, error) {
+func (db *MyDB) GetUsers(limit uint64, offset uint64) ([]GetUser, error) {
 	var users []GetUser
 
 	if db.redis != nil {
-		resString, redisErr := db.redis.Get(db.ctx, "users:all").Result()
+		resString, redisErr := db.redis.Get(db.ctx, fmt.Sprintf("users:limit%d_offset%d", limit, offset)).Result()
 		if redisErr != nil {
 			if !errors.Is(redisErr, redis.Nil) {
 				logger.Custom.Error(fmt.Sprintf("redis error: %v", redisErr))
@@ -234,10 +279,11 @@ func (db *MyDB) GetUsers(limit int, offset int) ([]GetUser, error) {
 			if err := json.Unmarshal([]byte(resString), &users); err != nil {
 				logger.Custom.Error(fmt.Sprintf("error json decoding: %v", err))
 			} else {
-				logger.Custom.Info("loaded all users from cache")
+				logger.Custom.Info("loaded a page from cache")
 				return users, nil
 			}
 		}
+
 	}
 
 	tx, err := db.db.Beginx()
@@ -283,12 +329,13 @@ ORDER BY id LIMIT $1 OFFSET $2;`
 			return users, nil
 		}
 
-		if redisErr := db.redis.Set(db.ctx, "users:all", string(res), time.Minute).Err(); redisErr != nil {
+		if redisErr := db.redis.Set(db.ctx, fmt.Sprintf("users:limit%d_offset%d", limit, offset), string(res), time.Minute).Err(); redisErr != nil {
 			logger.Custom.Error(fmt.Sprintf("failed to cache all users: %v", err))
 			return users, nil
 		}
 
-		logger.Custom.Info(fmt.Sprintf("successfully cached all user profiles"))
+		logger.Custom.Info(fmt.Sprintf("successfully cached a page"))
+
 	}
 
 	return users, nil

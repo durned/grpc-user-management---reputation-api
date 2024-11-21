@@ -1,11 +1,5 @@
 package models
 
-import (
-	"net/http"
-
-	"github.com/labstack/echo/v4"
-)
-
 // tags "required" and "email" are built-in.
 // other checks are basically len() comparisons
 // and switch statements on built-in regex
@@ -37,10 +31,6 @@ const (
 	USER  = "user"
 	MODER = "moderator"
 	ADMIN = "admin"
-)
 
-var (
-	ErrBackend      = echo.NewHTTPError(http.StatusInternalServerError)
-	ErrUnauthorized = echo.NewHTTPError(http.StatusUnauthorized, "insufficient privileges")
-	ErrInvalidBody  = echo.NewHTTPError(http.StatusBadRequest, "invalid body format, refer to the API documentation")
+	GetUsersMaxLimit uint64 = 100
 )

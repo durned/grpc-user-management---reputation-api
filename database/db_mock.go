@@ -67,6 +67,21 @@ func (mr *MockMyDatabaseMockRecorder) DeleteUser(id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteUser", reflect.TypeOf((*MockMyDatabase)(nil).DeleteUser), id)
 }
 
+// GetUserByEmail mocks base method.
+func (m *MockMyDatabase) GetUserByEmail(email string) (*GetUser, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetUserByEmail", email)
+	ret0, _ := ret[0].(*GetUser)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetUserByEmail indicates an expected call of GetUserByEmail.
+func (mr *MockMyDatabaseMockRecorder) GetUserByEmail(email any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetUserByEmail", reflect.TypeOf((*MockMyDatabase)(nil).GetUserByEmail), email)
+}
+
 // GetUserById mocks base method.
 func (m *MockMyDatabase) GetUserById(id uint64) (*GetUser, error) {
 	m.ctrl.T.Helper()
@@ -83,7 +98,7 @@ func (mr *MockMyDatabaseMockRecorder) GetUserById(id any) *gomock.Call {
 }
 
 // GetUsers mocks base method.
-func (m *MockMyDatabase) GetUsers(limit, offset int) ([]GetUser, error) {
+func (m *MockMyDatabase) GetUsers(limit, offset uint64) ([]GetUser, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetUsers", limit, offset)
 	ret0, _ := ret[0].([]GetUser)

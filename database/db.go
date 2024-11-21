@@ -19,8 +19,9 @@ type MyDB struct {
 type MyDatabase interface {
 	HashForEmail(email string) (string, error)
 	IdRoleForEmail(email string) (id uint, role string, err error)
+	GetUserByEmail(email string) (*GetUser, error)
 	CreateUser(email string, passwordHash string, fName string, lName string) (*uint, error)
-	GetUsers(limit int, offset int) ([]GetUser, error)
+	GetUsers(limit uint64, offset uint64) ([]GetUser, error)
 	GetUserById(id uint64) (*GetUser, error)
 	UpdateUser(id uint, newPassHash string, fName string, lName string, role string) (string, error)
 	DeleteUser(id uint) error
