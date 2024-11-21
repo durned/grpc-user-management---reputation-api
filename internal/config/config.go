@@ -14,6 +14,7 @@ import (
 
 type Config struct {
 	Port     string `env:"PORT" envDefault:"8080"`
+	GRPCPort string `env:"GRPC_PORT" envDefault:"50051"`
 	Secret   string `env:"SECRET"`
 	Postgres PostgresCfg
 	Redis    RedisCfg
@@ -48,8 +49,14 @@ func Load(ctx context.Context) *Config {
 	if cfg.Port == "" {
 		logger.Custom.Info("no PORT env var provided, defaulting to 8080")
 	}
+	if cfg.GRPCPort == "" {
+		logger.Custom.Info("no PORT env var provided, defaulting to 50051")
+	}
 	if cfg.Secret == "" {
 		logger.Custom.Log(ctx, logger.LevelFatal, "no SECRET env var provided")
+	}
+	if cfg.Port == cfg.GRPCPort {
+		logger.Custom.Log(ctx, logger.LevelFatal, "REST and gRPC must listen on different ports")
 	}
 
 	var dbCfg PostgresCfg

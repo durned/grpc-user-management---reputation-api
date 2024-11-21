@@ -287,12 +287,12 @@ func TestGetUsers(t *testing.T) {
 	mockDB := database.NewMockMyDatabase(ctrl)
 	// Defaults
 	mockDB.EXPECT().
-		GetUsers(10, 0).
+		GetUsers(models.GetUsersMaxLimit, uint64(0)).
 		Return(sliceTen, nil).
 		Times(1)
 	// Set
 	mockDB.EXPECT().
-		GetUsers(3, 3).
+		GetUsers(uint64(3), uint64(3)).
 		Return(totalSix, nil).
 		Times(1)
 
@@ -342,7 +342,7 @@ func TestGetUserById(t *testing.T) {
 	e := echo.New()
 	rec := httptest.NewRecorder()
 
-	someProfile := database.GetUser{uint(known), "Lee", "Oswald", "user", 10}
+	someProfile := database.GetUser{Id: uint(known), FirstName: "Lee", LastName: "Oswald", Role: "user", Rating: 10}
 
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
@@ -397,17 +397,17 @@ func TestUpdateUser(t *testing.T) {
 		resOther = "updated user 2: role: user --> admin"
 		// JWT token for user self-update
 		selfUpdateToken = jwt.NewWithClaims(jwt.SigningMethodHS256, &myjwt.CustomClaims{
-			2,
-			models.USER,
-			jwt.RegisteredClaims{
+			Id:   2,
+			Role: models.USER,
+			RegisteredClaims: jwt.RegisteredClaims{
 				ExpiresAt: jwt.NewNumericDate(time.Now().UTC().Add(24 * time.Hour)),
 			},
 		})
 		// JWT token for admin
 		adminToken = jwt.NewWithClaims(jwt.SigningMethodHS256, &myjwt.CustomClaims{
-			2,
-			models.ADMIN,
-			jwt.RegisteredClaims{
+			Id:   2,
+			Role: models.ADMIN,
+			RegisteredClaims: jwt.RegisteredClaims{
 				ExpiresAt: jwt.NewNumericDate(time.Now().UTC().Add(24 * time.Hour)),
 			},
 		})
@@ -462,9 +462,9 @@ func TestUpdateUser(t *testing.T) {
 
 		// JWT token for user trying to change their own role to admin
 		selfUserToken := jwt.NewWithClaims(jwt.SigningMethodHS256, &myjwt.CustomClaims{
-			1,
-			models.USER,
-			jwt.RegisteredClaims{
+			Id:   1,
+			Role: models.USER,
+			RegisteredClaims: jwt.RegisteredClaims{
 				ExpiresAt: jwt.NewNumericDate(time.Now().UTC().Add(24 * time.Hour)),
 			},
 		})
@@ -490,9 +490,9 @@ func TestUpdateUser(t *testing.T) {
 
 		// JWT token for moderator trying to change role to admin
 		moderatorToken := jwt.NewWithClaims(jwt.SigningMethodHS256, &myjwt.CustomClaims{
-			1,
-			models.MODER,
-			jwt.RegisteredClaims{
+			Id:   1,
+			Role: models.MODER,
+			RegisteredClaims: jwt.RegisteredClaims{
 				ExpiresAt: jwt.NewNumericDate(time.Now().UTC().Add(24 * time.Hour)),
 			},
 		})
@@ -616,9 +616,9 @@ func TestDeleteUser(t *testing.T) {
 	h := NewMyHandler(mockDB)
 
 	userToken := jwt.NewWithClaims(jwt.SigningMethodHS256, &myjwt.CustomClaims{
-		1,
-		models.USER,
-		jwt.RegisteredClaims{
+		Id:   1,
+		Role: models.USER,
+		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().UTC().Add(24 * time.Hour)),
 		},
 	})
@@ -669,9 +669,9 @@ func TestDeleteUser(t *testing.T) {
 		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 
 		adminToken := jwt.NewWithClaims(jwt.SigningMethodHS256, &myjwt.CustomClaims{
-			1,
-			models.ADMIN,
-			jwt.RegisteredClaims{
+			Id:   1,
+			Role: models.ADMIN,
+			RegisteredClaims: jwt.RegisteredClaims{
 				ExpiresAt: jwt.NewNumericDate(time.Now().UTC().Add(24 * time.Hour)),
 			},
 		})
@@ -710,9 +710,9 @@ func TestVoteUser(t *testing.T) {
 		idNotExists uint = 0
 		idVoter     uint = 1
 		voterToken       = jwt.NewWithClaims(jwt.SigningMethodHS256, &myjwt.CustomClaims{
-			1,
-			models.USER,
-			jwt.RegisteredClaims{
+			Id:   1,
+			Role: models.USER,
+			RegisteredClaims: jwt.RegisteredClaims{
 				ExpiresAt: jwt.NewNumericDate(time.Now().UTC().Add(24 * time.Hour)),
 			},
 		})
@@ -812,9 +812,9 @@ func TestWithdrawVote(t *testing.T) {
 		idNoVote   uint = 2
 		idVoter    uint = 1
 		voterToken      = jwt.NewWithClaims(jwt.SigningMethodHS256, &myjwt.CustomClaims{
-			1,
-			models.USER,
-			jwt.RegisteredClaims{
+			Id:   1,
+			Role: models.USER,
+			RegisteredClaims: jwt.RegisteredClaims{
 				ExpiresAt: jwt.NewNumericDate(time.Now().UTC().Add(24 * time.Hour)),
 			},
 		})

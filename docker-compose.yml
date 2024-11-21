@@ -45,6 +45,7 @@ services:
       - inner_network
     ports:
       - "${PORT:-8080}:${PORT:-8080}"
+      - "${GRPC_PORT:-50051}:${GRPC_PORT:-50051}"
 
 networks:
   inner_network:

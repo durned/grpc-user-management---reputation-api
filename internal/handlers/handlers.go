@@ -57,14 +57,14 @@ func (h *MyHandler) GetUsers() echo.HandlerFunc {
 	return func(c echo.Context) error {
 		var (
 			err   error
-			page  int
-			limit int
+			page  uint64
+			limit uint64
 		)
 
 		if !(len(c.QueryParam("page")) > 0) {
 			page = 1
 		} else {
-			page, err = strconv.Atoi(c.QueryParam("page"))
+			page, err = strconv.ParseUint(c.QueryParam("page"), 10, 32)
 			if err != nil {
 				return echo.NewHTTPError(http.StatusBadRequest, "page param must be a uint")
 			}
@@ -75,15 +75,15 @@ func (h *MyHandler) GetUsers() echo.HandlerFunc {
 		}
 
 		if !(len(c.QueryParam("limit")) > 0) {
-			limit = 10
+			limit = models.GetUsersMaxLimit
 		} else {
-			limit, err = strconv.Atoi(c.QueryParam("limit"))
+			limit, err = strconv.ParseUint(c.QueryParam("limit"), 10, 32)
 			if err != nil {
 				return echo.NewHTTPError(http.StatusBadRequest, "page param must be a uint")
 			}
 
-			if limit < 1 || limit > 50 {
-				return echo.NewHTTPError(http.StatusBadRequest, "limit param must be [1;50]")
+			if limit < 1 || limit > models.GetUsersMaxLimit {
+				return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("limit param must be [1;%d]", models.GetUsersMaxLimit))
 			}
 		}
 

@@ -8,7 +8,6 @@ import (
 
 	"3/database"
 	"3/internal/config"
-	"3/internal/handlers"
 	"3/internal/jwt"
 	"3/internal/logger"
 	"3/internal/server"
@@ -25,7 +24,9 @@ func main() {
 	}
 
 	jwt.SetSecret(cfg.Secret)
-	server.Run(ctx, handlers.NewMyHandler(db), cfg.Port)
+	if err = server.Run(ctx, db, cfg.Port, cfg.GRPCPort); err != nil {
+		logger.Custom.Log(ctx, logger.LevelFatal, fmt.Sprintf("couldn't start the servers: %v", err))
+	}
 
 	bufio.NewReader(os.Stdin).ReadBytes('\n')
 	cancel()
