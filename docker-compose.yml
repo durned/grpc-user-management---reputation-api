@@ -4,11 +4,6 @@ services:
     env_file: "configs/.env"
     image: postgres:latest
     restart: always
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
-      POSTGRES_DB: ${POSTGRES_DBNAME:-main}
-      POSTGRES_TIMEZONE: ${POSTGRES_TIMEZONE:-UTC}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:

@@ -9,40 +9,47 @@ The voting system allows users to rate the other "profiles" once a minute:
   
 Every account has a rating connected to it, and said rating is public information.
 
-### User Roles
+## User Roles
 
 There are 3 types of users, distinguished based on their role:
   - The default ``user`` role, which gives the owner control over their account. 
   - The ``moderator`` role.
   - The ``admin`` role.  Admins have full control over every user regardless of the user's ``role``. For example, they are allowed to update and delete any account.
 
-## 1. Prerequisites
+## 1. Documentation
 
-- Docker Desktop to run the project
-- Some software to make API calls, e.g. Postman.
+### Prerequisites
+  - Docker Desktop to run the project
+  - Some software to make API calls, e.g. Postman.
 
-## 2. Documentation
+### 1.1 Configuring and Running
+The minimal setup assumes that the application is ran inside a Docker container along with a Postgres container and possibly a Redis container. 
+If all the required dependencies are present on the host system, it is also possible to run the server locally. To mimic such a setup in Docker, the Postgres database is configured to persist.  
 
-### 2.1 Configurations
-The application can be ran in different configurations based on the environment file in ``configs/``.  
-The environment variables ``POSTGRES_HOST``, ``POSTGRES_DBNAME`` and ``SECRET`` must be specified, otherwise the application will not proceed past the initialisation step.  
-``SECRET`` will be used for mostly all authorization in the API as it will serve as a signature for ``JSON Web Tokens``. **The application user is expected to set it to something secure.**
+The Go application connects to the services which are described by the environment variables in ``configs/.env``.
+At minimum, ``POSTGRES_HOST``, ``POSTGRES_PASSWORD``, ``POSTGRES_DB``,  and ``SECRET`` must be specified. The host must be ``postgres`` if the server is ran in Docker. ``SECRET`` will be used for authorization in the API as it will serve as a signature for ``JSON Web Tokens``. **The application user is expected to set it to something secure.**  
+To tailor the Postgres interaction, the following env vars can be specified:
+- ``POSTGRES_PORT``: should only be specified when running the server locally, defaults to ``5432``.
+- ``POSTGRES_USER``: specifies the user under which the database is created, defaults to the superuser ``postgres``.
+- ``POSTGRES_SSLMODE``: useful if the connection to the database happens over a public network. For a Docker setup, the _default_ ``disabled`` is fine.
+- ``POSTGRES_TIMEZONE``: affects the output time format from the _current connection_ to the database. _The database has the timezone it was configured to use, i.e. UTC by default if in Docker_.
 
-For every other field, the default values (if not specified otherwise) are:
-- ``POSTGRES_PORT: 5432`` - ``postgres`` default.
-- ``POSTGRES_USER: postgres`` - ``postgres`` default.
-- ``POSTGRES_PASSWORD: password`` _(because there must be a non-nil password)_ - it is recommended to change it.
-- ``POSTGRES_SSLMODE: disabled``.
-- ``POSTGRES_TIMEZONE: UTC`` - ``postgres`` default.
-
-Redis can be used to cache the public information about users, for which the following environment variables should be set: 
-- ``REDIS_HOST`` - the application will not use cache if left empty. If the application is ran containerized, ``REDIS_HOST`` should be set to ``redis``.
-- ``REDIS_PORT`` - PORT to be paired with HOST, ``default = 6379``. 
-- ``REDIS_PASSWORD`` - will default to ``password`` if not set, which is not secure. It is recommended to change it.
+Redis can be used to cache the public information about users. At minimum, ``REDIS_HOST`` must be specified. If the application is ran containerized, ``REDIS_HOST`` should be set to ``redis``.  
+``REDIS_PORT`` defaults to ``6379``, which should be left as-is if the server is ran in Docker.
+``REDIS_PASSWORD`` configures both the Redis container and what the application uses to connect to the Redis database. Defaults to ``password`` if not set, which is not secure. It is recommended to change it.
 
 <!-- *_If trust mode was used, like in dev stages, there could be no password at all_ -->
 
-### 2.2 User Creation
+#### 1.1.1 Build
+Execute ``docker compose up --build`` from the root directory. This will launch a Docker container for each of the configured parts, i.e. application + Postgres.  
+The first launch of the application will fail as the Postgres database is being set up. Therefore, a proper shutdown must be done after the logs signify the end of the initialization(s) by running ``Ctrl + C``.
+
+#### 1.1.2 Further commands
+To launch the application after it has been built, run ``docker compose up``.
+To stop the container from the outside, run ``docker compose stop``.  
+The container can be removed altogether with ``docker compose down``, and its volumes will be removed if the ``-v`` flag is present.
+
+### 1.2 User Creation
 A ``User`` account is created using an email address, after which an ``id`` is assigned to the said account. Most of the API calls must carry an ``id`` with or in them.
 A user can be created by issuing a ``POST`` request on the ``/users`` path:
 #### POST
@@ -50,7 +57,7 @@ A user can be created by issuing a ``POST`` request on the ``/users`` path:
 **Want** JSON: ``{"email": "value", "password": "value", "first_name": "value", "last_name": "value"}``  
 **Input requirements**:
 - ``"email"``: ``string`` - must be non-empty, must adhere to RFC 5322.
-- ``"password"``: ``string`` - required, see [2.2.1]() for requirements.
+- ``"password"``: ``string`` - [required](#121-password-requirements).
 - ``"first_name"``, ``"last_name"``: ``string`` - must be non-empty; only latin letters, no longer than 16 symbols.
 
 Example request:
@@ -75,7 +82,7 @@ Example response: ``{"message": "user user@example.com already exists: id=1"}``.
 - ``500``: something went wrong on the back-end.
 
 
-#### 2.2.1 Password requirements
+#### 1.3.1 Password requirements
 
 ``"password"``: must be at least 8 symbols long, no longer than 32. Must contain:
 - At least one lowercase latin letter
@@ -84,11 +91,11 @@ Example response: ``{"message": "user user@example.com already exists: id=1"}``.
 - At least one special character (``!#$%&()*./:;?@_-``)
 - No characters outside the categories above.
 
-### 2.3 API
+### 1.4 API
 
 Single supported path: ``/users``. Status code ``401`` (Unauthorized) might appear if some requests are not made correctly.
 
-#### 2.3.1 Authorization
+#### 1.4.1 Authorization
 The primary source for access is the ``users/login`` endpoint, which requires ``Basic Auth``.  
 Username is user's email address.
 **Status codes**:
@@ -99,7 +106,7 @@ Username is user's email address.
 If nothing goes wrong, a ``JWT`` with a 24-hour lifespan will be returned along a ``200 (OK)`` status code. If something goes wrong, expect a ``500`` status code.  
 The obtained token can then be used to authorize the user to any protected endpoint.    
 
-#### 2.3.2 CRUD
+#### 1.4.2 CRUD
 
 **Each request requiring authorization must have a ``"Authorization: Bearer <your_jwt_token>"`` header with ``JWT``, otherwise a ``400`` status code will be returned.**
 
@@ -147,12 +154,12 @@ Example response: ``{"message": "id must be of type uint"}``
 - ``500``: something went wrong on the back-end.
 
 #### PATCH
-**Requires [Authorization](#231-authorization); Depends on the [role](#user-roles) of the issuer.**  
+**Requires [Authorization](#131-authorization); Depends on the [role](#user-roles) of the issuer.**  
 **Want** JSON: ``{"id": value, "password": "value", "first_name": "value", "last_name": "value", "role": ""}``  
 **Input requirements**:  
 The effects of this request depend on the provided values. If a value is provided, then the connected property (``first_name``, ``last_name``, ``role``, or ``password``) will be changed to the provided value. For example, if only the (new) role has been provided and all other fields were left empty, then only the role change will be handled.
 - ``"id"``: ``uint``
-- ``"password"``: ``string`` - must adhere to [requirements](#221-password-requirements) in any case (middleware).
+- ``"password"``: ``string`` - must adhere to [requirements](#121-password-requirements) in any case (middleware).
 - ``"first_name", "last_name"``: ``string`` - only latin letters, no longer than 16 symbols.
 - ``"role"``: ``string`` - must be ``"user" || "moderator" || "admin"``
 
@@ -178,7 +185,7 @@ Example response: ``{"message": "all fields cannot be empty"}``
 - ``500``: something went wrong on the back-end.
 
 #### DELETE
-**Requires [Authorization](#231-authorization); Depends on the [role](#user-roles) of the issuer.**
+**Requires [Authorization](#131-authorization); Depends on the [role](#user-roles) of the issuer.**
 **Want** JSON: ``{"id": value}``  
 **Input requirements**:  
 ``id: uint``
@@ -204,7 +211,7 @@ All voting is done on the ``users/:id/vote`` Path. Two methods are supported: ``
 A ``uint id`` (> 1) of an existing user is expected as the url parameter.  
 
 ##### PUT
-**Requires [Authorization](#231-authorization);**  
+**Requires [Authorization](#131-authorization);**  
 **Want** JSON: ``{"vote": int = -1 || 1}``  
 
 Example request:
@@ -225,7 +232,7 @@ curl --location --request PUT "http://localhost:8080/users/1/vote"
 - ``500``: something went wrong on the back-end.
 
 ##### DELETE
-**Requires [Authorization](#231-authorization);** no request body expected.  
+**Requires [Authorization](#131-authorization);** no request body expected.  
 
 Example request:
 ```

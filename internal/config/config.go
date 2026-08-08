@@ -23,9 +23,9 @@ type Config struct {
 type PostgresCfg struct {
 	Host          string `env:"POSTGRES_HOST"`
 	Port          string `env:"POSTGRES_PORT" envDefault:"5432"`
-	Username      string `env:"POSTGRES_USERNAME" envDefault:"postgres"`
+	Username      string `env:"POSTGRES_USER" envDefault:"postgres"`
 	Password      string `env:"POSTGRES_PASSWORD" envDefault:"password"`
-	Dbname        string `env:"POSTGRES_DBNAME"`
+	Dbname        string `env:"POSTGRES_DB"`
 	SSLMode       string `env:"POSTGRES_SSLMODE" envDefault:"disable"`
 	Timezone      string `env:"POSTGRES_TIMEZONE" envDefault:"UTC"`
 	MigrationPath string `env:"MIGRATION_PATH" envDefault:"file:./database/migrations"`
