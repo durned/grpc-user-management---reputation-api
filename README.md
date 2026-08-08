@@ -82,7 +82,7 @@ Example response: ``{"message": "user user@example.com already exists: id=1"}``.
 - ``500``: something went wrong on the back-end.
 
 
-#### 1.3.1 Password requirements
+#### 1.2.1 Password requirements
 
 ``"password"``: must be at least 8 symbols long, no longer than 32. Must contain:
 - At least one lowercase latin letter
@@ -91,11 +91,11 @@ Example response: ``{"message": "user user@example.com already exists: id=1"}``.
 - At least one special character (``!#$%&()*./:;?@_-``)
 - No characters outside the categories above.
 
-### 1.4 API
+### 1.3 API
 
 Single supported path: ``/users``. Status code ``401`` (Unauthorized) might appear if some requests are not made correctly.
 
-#### 1.4.1 Authorization
+#### 1.3.1 Authorization
 The primary source for access is the ``users/login`` endpoint, which requires ``Basic Auth``.  
 Username is user's email address.
 **Status codes**:
@@ -106,7 +106,7 @@ Username is user's email address.
 If nothing goes wrong, a ``JWT`` with a 24-hour lifespan will be returned along a ``200 (OK)`` status code. If something goes wrong, expect a ``500`` status code.  
 The obtained token can then be used to authorize the user to any protected endpoint.    
 
-#### 1.4.2 CRUD
+#### 1.3.2 CRUD
 
 **Each request requiring authorization must have a ``"Authorization: Bearer <your_jwt_token>"`` header with ``JWT``, otherwise a ``400`` status code will be returned.**
 
